@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { EnabledModels, GatewayId } from "./models.js";
 import { MODEL_IDS, MODEL_SETTING } from "./models.ts";
-import { JEV_MODEL, OPENLUX_BASE_URL } from "./jev.ts";
 import { DEFAULT_CONCURRENCY, MAX_CONCURRENCY, MIN_CONCURRENCY, clampConcurrency } from "./queue.ts";
 
 export const settingsSchema = z.object({
@@ -22,15 +21,8 @@ export const settingsSchema = z.object({
   uiLocale: z.enum(["auto", "en", "ru"]),
   /** Provider calls running at once, across the panel, chat, CLI and sheet builds. */
   concurrency: z.number().int().min(MIN_CONCURRENCY).max(MAX_CONCURRENCY),
-  /** Choose reference photos with Jev (falls back to keyword rules). */
-  jevRefs: z.boolean(),
-  /** Jev endpoint: OpenLux by default (same HTTP API as TypeSafe). */
-  jevBaseUrl: z.string(),
-  jevModel: z.string(),
-  /** Env Catalog variable that holds the key for jevBaseUrl. */
-  jevKeyCatalog: z.string(),
-  /** Env Catalog variable for TypeSafe direct (api.typesafe.ai), used only if the primary fails. Empty: no fallback. */
-  jevFallbackKeyCatalog: z.string(),
+  /** When true, image_studio_generate runs immediately in chat without waiting for the Send confirmation form. */
+  autoApproveGenerate: z.boolean(),
   /** Background Blender for texture-by-model (prepare/apply on the project host). */
   blenderPath: z.string(),
 });
@@ -54,11 +46,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   kieKeyCatalog: "",
   uiLocale: "auto",
   concurrency: DEFAULT_CONCURRENCY,
-  jevRefs: true,
-  jevBaseUrl: OPENLUX_BASE_URL,
-  jevModel: JEV_MODEL,
-  jevKeyCatalog: "OPENLUX_API_KEY",
-  jevFallbackKeyCatalog: "TYPESAFE_API_KEY",
+  autoApproveGenerate: false,
   blenderPath: "/Applications/Blender.app/Contents/MacOS/Blender",
 };
 
@@ -98,12 +86,7 @@ export function mergeSettings(raw: unknown): StudioSettings {
       ? source.uiLocale
       : DEFAULT_SETTINGS.uiLocale,
     concurrency: clampConcurrency(source.concurrency ?? DEFAULT_SETTINGS.concurrency),
-    jevRefs: readBool(source, "jevRefs", DEFAULT_SETTINGS.jevRefs),
-    jevBaseUrl: readText(source, "jevBaseUrl", DEFAULT_SETTINGS.jevBaseUrl),
-    jevModel: readText(source, "jevModel", DEFAULT_SETTINGS.jevModel),
-    jevKeyCatalog: typeof source.jevKeyCatalog === "string" ? source.jevKeyCatalog : DEFAULT_SETTINGS.jevKeyCatalog,
-    jevFallbackKeyCatalog:
-      typeof source.jevFallbackKeyCatalog === "string" ? source.jevFallbackKeyCatalog : DEFAULT_SETTINGS.jevFallbackKeyCatalog,
+    autoApproveGenerate: readBool(source, "autoApproveGenerate", DEFAULT_SETTINGS.autoApproveGenerate),
     blenderPath: readText(source, "blenderPath", DEFAULT_SETTINGS.blenderPath),
   };
 }

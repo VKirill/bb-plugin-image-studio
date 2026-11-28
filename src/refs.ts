@@ -269,10 +269,6 @@ export function selectRefs(input: {
   budget: number;
   /** The model that will receive the photos. Only Qwen Image 2.1 and Wan 2.7 may get the nude slots. */
   model?: ModelId;
-  /** Wanted slots, best first, chosen by Jev. Replaces the keyword rules for `auto` and `all`. */
-  cues?: readonly SlotId[];
-  /** Jev says the picture has no person: nothing is sent in `auto` and `all`. */
-  noPerson?: boolean;
 }): RefsSelection {
   const qwen = input.model === "qwen-image-2.1";
   const nudeOk = modelAllowsNude(input.model);
@@ -281,8 +277,7 @@ export function selectRefs(input: {
   if (input.mode.kind === "list") {
     ranked = input.mode.slots;
   } else {
-    if (input.noPerson) return { used: [], dropped: [], rejected: [] };
-    const cues = input.cues ? [...input.cues] : cueSlots(input.prompt, input.model);
+    const cues = cueSlots(input.prompt, input.model);
     ranked = autoRanking(cues, filled, qwen);
     if (input.mode.kind === "all") ranked = [...ranked, ...SLOT_IDS];
   }

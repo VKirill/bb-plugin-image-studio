@@ -70,7 +70,7 @@ A worker that cannot press Send must use this CLI, not `image_studio_generate`. 
 
 ## Reference selection
 
-`refs: auto` is chosen by [Jev](https://docs.typesafe.ai/) (TypeSafe System One), reached through OpenLux by default (`https://api.openlux.ai/v1/systemone`, the same API as TypeSafe; TypeSafe direct is the fallback). One request per generate call asks, in parallel, which profile photos the picture needs, from which viewpoint, whether it is explicitly nude and whether it has a person. Code keeps the caps and hard rules. Timeout (2.5 s), error or no key: keyword rules. `bb image-studio refs --profile NAME --prompt "…"` previews the choice for free. On a 44-prompt evaluation set (`tests/fixtures`, `scripts/jev-eval.ts`) Jev matched the expected photos on 43 prompts, the keyword rules on 13.
+`refs: auto` picks the filled profile photos that match the prompt by keyword rules (faces first, `marks` when bare skin is likely visible, then framing-relevant body views and close-up details) within the model's image cap. `bb image-studio refs --profile NAME --prompt "…"` previews the choice for free.
 
 ## Safety fields
 

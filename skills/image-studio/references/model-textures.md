@@ -1,6 +1,6 @@
 # Model section — hand-painted UV textures and modeling blueprints
 
-Use for a **finished 3D mesh** (FBX, GLB, or `.blend`) that needs a **painted texture that follows its UV islands**, or for **orthographic blueprint views** to model from in Blender. Always **Muse Image** on fal. Runs at once, no Send form.
+Use for a **finished 3D mesh** (FBX, GLB, or `.blend`) that needs a **painted texture that follows its UV islands** (**Muse Image** on fal), or for **orthographic blueprint views** to model from in Blender (**Nano Banana 2.1** on kie by default, or `nano-banana-2-lite` / `muse-image`). Runs at once, no Send form.
 
 **Muse does not build the model and does not output a mesh to import.** In `blueprint` mode the wireframe on the sheet is decorative reference only — you model the real mesh in Blender. In `texture-uv` mode the texture is painted on the **finished model's UV** (layer `ImageStudioUV`).
 

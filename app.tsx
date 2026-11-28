@@ -1491,63 +1491,18 @@ function StudioPage({ initialView = "gallery" }: { initialView?: Tab }) {
                 </select>
               </label>
               <p className="mt-1 text-xs text-muted-foreground">{t("concurrencyHint", {}, locale)}</p>
-              <div className="mt-5 flex flex-col gap-2">
-                <h3 className="text-sm font-medium">{t("jevHeading", {}, locale)}</h3>
-                <label className="block text-sm">
-                  {t("jevRefs", {}, locale)}
-                  <select
-                    className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
-                    value={settings.jevRefs ? "on" : "off"}
-                    onChange={(event) => saveSettings({ jevRefs: event.target.value === "on" })}
-                  >
-                    <option value="on">{t("jevOn", {}, locale)}</option>
-                    <option value="off">{t("jevOff", {}, locale)}</option>
-                  </select>
-                </label>
-                <p className="text-xs text-muted-foreground">{t("jevHint", {}, locale)}</p>
-                <Field label={t("jevBaseUrl", {}, locale)}>
-                  <Input
-                    key={`jev-url-${settings.jevBaseUrl}`}
-                    defaultValue={settings.jevBaseUrl}
-                    onBlur={(event) => {
-                      const value = event.target.value.trim();
-                      if (value !== "" && value !== settings.jevBaseUrl) saveSettings({ jevBaseUrl: value });
-                    }}
-                  />
-                </Field>
-                <Field label={t("jevModel", {}, locale)}>
-                  <Input
-                    key={`jev-model-${settings.jevModel}`}
-                    defaultValue={settings.jevModel}
-                    onBlur={(event) => {
-                      const value = event.target.value.trim();
-                      if (value !== "" && value !== settings.jevModel) saveSettings({ jevModel: value });
-                    }}
-                  />
-                </Field>
-                {([
-                  ["jevKey", "jevKeyCatalog"],
-                  ["jevFallbackKey", "jevFallbackKeyCatalog"],
-                ] as const).map(([label, field]) => (
-                  <Field key={field} label={t(label, {}, locale)}>
-                    <select
-                      className={SELECT_CLASS}
-                      value={settings[field]}
-                      onChange={(event) => saveSettings({ [field]: event.target.value })}
-                    >
-                      <option value="">—</option>
-                      {settings[field] && !catalog.names.includes(settings[field]) ? (
-                        <option value={settings[field]}>{settings[field]}</option>
-                      ) : null}
-                      {catalog.names.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                ))}
-              </div>
+              <label className="mt-4 block text-sm">
+                {t("autoApproveGenerateLabel", {}, locale)}
+                <select
+                  className="mt-1 h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+                  value={settings.autoApproveGenerate ? "on" : "off"}
+                  onChange={(event) => saveSettings({ autoApproveGenerate: event.target.value === "on" })}
+                >
+                  <option value="off">{t("autoApproveGenerateOff", {}, locale)}</option>
+                  <option value="on">{t("autoApproveGenerateOn", {}, locale)}</option>
+                </select>
+              </label>
+              <p className="mt-1 text-xs text-muted-foreground">{t("autoApproveGenerateHint", {}, locale)}</p>
             </section>
             <section className="flex flex-col gap-3">
               <h2 className="text-sm font-medium">{t("keysHeading", {}, locale)}</h2>

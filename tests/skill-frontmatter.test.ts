@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
+import { DEFAULT_SETTINGS, mergeSettings } from "../src/settings.ts";
+import { t } from "../i18n.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 /** BB agent skill registration limit (bytes/chars in frontmatter). */
@@ -114,4 +116,53 @@ test("image-studio description line has no unquoted colon-space (Lane Pilot awk 
     assert.ok(!/: /.test(value), "unquoted description must not contain ': '");
   }
   assert.ok(!existsSync(join(ROOT, "skills/image-studio/yaml.py")), "no Python yaml shim in skills/image-studio");
+});
+
+test("server.ts keeps session instructions compact: one configure() routing rule and short tool descriptions", () => {
+  const server = readFileSync(join(ROOT, "server.ts"), "utf8");
+  const tools = [...server.matchAll(/bb\.agents\.registerTool\(\{\s*name:\s*"([^"]+)",\s*description:\s*"([^"]+)"([\s\S]*?)presentation:/g)];
+  assert.equal(tools.length, 7);
+  for (const [, name, description, between] of tools) {
+    assert.ok(description!.length <= 220, `${name} description length ${description!.length} exceeds 220`);
+    assert.doesNotMatch(between!, /\binstructions\s*:/, `${name} must not define per-tool instructions`);
+  }
+  const configureBlock = /bb\.agents\.configure\(\(\)\s*=>\s*\(\{([\s\S]*?)\}\)\);/.exec(server);
+  assert.ok(configureBlock, "bb.agents.configure block not found");
+  const instrMatch = /instructions:\s*"([^"]+)"/.exec(configureBlock![1]!);
+  assert.ok(instrMatch, "configure() must provide shared routing instructions");
+  const sharedInstructions = instrMatch![1]!;
+  assert.ok(sharedInstructions.length <= 700, `shared instructions length ${sharedInstructions.length} exceeds 700`);
+  for (const [, name] of tools) {
+    assert.ok(sharedInstructions.includes(name!), `shared instructions must mention ${name}`);
+  }
+});
+
+test("SKILL.md covers every registered tool and CLI subcommand, and autoApproveGenerate skips the Send picker when enabled", () => {
+  assert.equal(DEFAULT_SETTINGS.autoApproveGenerate, false);
+  assert.equal(mergeSettings({}).autoApproveGenerate, false);
+  assert.equal(mergeSettings({ autoApproveGenerate: true }).autoApproveGenerate, true);
+  assert.equal(mergeSettings({ autoApproveGenerate: "yes" }).autoApproveGenerate, false);
+
+  for (const key of ["autoApproveGenerateLabel", "autoApproveGenerateOff", "autoApproveGenerateOn", "autoApproveGenerateHint"] as const) {
+    assert.ok(t(key, {}, "en").length > 0);
+    assert.ok(t(key, {}, "ru").length > 0);
+  }
+
+  const server = readFileSync(join(ROOT, "server.ts"), "utf8");
+  const app = readFileSync(join(ROOT, "app.tsx"), "utf8");
+  const skillMd = readFileSync(join(ROOT, "skills/image-studio/SKILL.md"), "utf8");
+
+  assert.match(server, /if\s*\(!settings\.autoApproveGenerate\)\s*\{\s*let result;\s*try\s*\{\s*result\s*=\s*await bb\.ui\.requestInput/);
+  assert.match(server, /if\s*\(typeof patch\.autoApproveGenerate === "boolean"\)\s*next\.autoApproveGenerate = patch\.autoApproveGenerate/);
+  assert.match(app, /saveSettings\(\{\s*autoApproveGenerate:\s*event\.target\.value === "on"\s*\}\)/);
+
+  const toolNames = [...server.matchAll(/bb\.agents\.registerTool\(\{\s*name:\s*"([^"]+)"/g)].map((m) => m[1]!);
+  assert.equal(toolNames.length, 7);
+  for (const name of toolNames) {
+    assert.ok(skillMd.includes(name), `SKILL.md must mention tool ${name}`);
+  }
+
+  for (const sub of ["generate", "profiles", "refs", "sheet", "models", "gui", "character", "roblox", "model", "web"]) {
+    assert.match(skillMd, new RegExp(`bb image-studio ${sub}\\b`), `SKILL.md must mention CLI command bb image-studio ${sub}`);
+  }
 });

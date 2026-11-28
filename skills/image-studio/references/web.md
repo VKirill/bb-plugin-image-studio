@@ -50,4 +50,4 @@ Set once per site: `bb image-studio web project --theme "…" --tags minimal|cor
 
 ## CLI
 
-`bb image-studio web generate --mode ideas|page|mobile|block|logo|favicon|og|hero|cover|illustrations|icons|background|pattern --prompt "…" [--variants 1-4] [--json]`
+`bb image-studio web generate --mode ideas|page|mobile|block|logo|favicon|og|hero|cover|illustrations|icons|background|pattern [--project <site>] [--variants 1-4] [--image <path>]… [--items "a; b"] --prompt "…" [--json]`

@@ -49,7 +49,6 @@ import {
 import { SLOT_IDS, isNudeSlot, modelAllowsNude, parseSlotId, sortSlots, type SlotId } from "./src/slots.js";
 import { MAX_BATCH, parseBatchLines, type BatchJob } from "./src/batch.js";
 import { generationSchema, type Generation } from "./src/generation.js";
-import { TYPESAFE_BASE_URL, buildJevRequest, jevCues, runJevAttempts, type JevAttempt, type JevCues } from "./src/jev.js";
 import { atomicWrite, createJournal } from "./src/journal.js";
 import { formatUnknownError, falGenerate, kieGenerate, withFalRetry } from "./src/providers.js";
 import { encodeWebp, imageSize, sniffImageMime, WEBP_FULL, WEBP_THUMB } from "./src/encode-webp.js";
@@ -564,13 +563,12 @@ export const rpcContract = defineRpcContract({
     }),
     output: z.object({ mimeType: z.string(), base64: z.string() }),
   },
-  /** What one picture was made from: the record, the profile's photo per slot, and the exact Jev state and questions. */
+  /** What one picture was made from: the record and the profile's photo per slot. */
   generation_detail: {
     input: z.object({ id: z.string(), projectId: z.string() }),
     output: z.object({
       generation: generationSchema,
       profile: z.object({ id: z.string(), name: z.string(), slots: z.record(z.string(), z.string()) }).nullable(),
-      jev: z.object({ state: z.record(z.string(), z.unknown()), questions: z.record(z.string(), z.unknown()) }).nullable(),
     }),
   },
 });
@@ -1010,66 +1008,6 @@ export default async function plugin(bb: BbPluginApi) {
     return uris;
   }
 
-  /** How the reference slots were chosen, for the generation record. */
-  type SelectionNote = {
-    selector: "jev" | "keywords";
-    scores?: Record<string, number | string>;
-    input?: Generation["refsJevInput"];
-    provider?: string;
-    ms?: number;
-    error?: string;
-  };
-
-  function selectionFields(note: SelectionNote): Partial<Generation> {
-    return {
-      refsSelector: note.selector,
-      ...(note.scores ? { refsScores: note.scores } : {}),
-      ...(note.provider ? { refsJevProvider: note.provider } : {}),
-      ...(note.ms !== undefined ? { refsJevMs: note.ms } : {}),
-      ...(note.error ? { refsJevError: note.error } : {}),
-      ...(note.input ? { refsJevInput: note.input } : {}),
-    };
-  }
-
-  /**
-   * One Jev request for the whole generate call. Primary: the configured endpoint (OpenLux). If it fails and a TypeSafe
-   * key exists, TypeSafe direct. Timeout, error or no key: null, and the keyword rules choose. Keys come from Env Catalog
-   * and are never logged.
-   */
-  async function chooseWithJev(
-    settings: StudioSettings,
-    input: { prompt: string; model: ModelId; gender: "male" | "female"; sourceCount: number; filled: SlotId[] },
-  ): Promise<{ cues: JevCues | null; used: SelectionNote } | null> {
-    if (!settings.jevRefs) return null;
-    const attempts: JevAttempt[] = [];
-    if (settings.jevKeyCatalog) {
-      attempts.push({
-        provider: settings.jevBaseUrl.includes("typesafe.ai") ? "typesafe" : "openlux",
-        baseUrl: settings.jevBaseUrl,
-        model: settings.jevModel,
-        keyName: settings.jevKeyCatalog,
-        apiKey: () => catalogValue(settings.jevKeyCatalog),
-      });
-    }
-    if (settings.jevFallbackKeyCatalog) {
-      attempts.push({
-        provider: "typesafe",
-        baseUrl: TYPESAFE_BASE_URL,
-        model: settings.jevModel,
-        keyName: settings.jevFallbackKeyCatalog,
-        apiKey: () => catalogValue(settings.jevFallbackKeyCatalog),
-      });
-    }
-    const run = await runJevAttempts(input, attempts);
-    const asked = { model: input.model, gender: input.gender, sourceCount: input.sourceCount, filled: [...input.filled] };
-    if (run.ok) {
-      const cues = jevCues(run.answers, { model: input.model, filled: input.filled });
-      return { cues, used: { selector: "jev", scores: cues.scores, provider: run.provider, ms: run.ms, input: asked } };
-    }
-    warn(`Jev not used, keyword rules instead: ${run.errors.join("; ") || "no endpoint configured"}`);
-    return run.errors.length > 0 ? { cues: null, used: { selector: "keywords", error: run.errors.join("; "), input: asked } } : null;
-  }
-
   type RenderInput = {
     prompt: string;
     model?: string;
@@ -1127,7 +1065,6 @@ export default async function plugin(bb: BbPluginApi) {
     profile: PersonProfile | null;
     refsUsed: SlotId[];
     refsDropped: SlotId[];
-    selection: SelectionNote;
     seed?: number;
     settings: StudioSettings;
   };
@@ -1157,8 +1094,6 @@ export default async function plugin(bb: BbPluginApi) {
     let refsUsed: SlotId[] = [];
     let refsDropped: SlotId[] = [];
     let refUris: string[] = [];
-    let selection: SelectionNote = { selector: "keywords" };
-    let noPerson = false;
     if (profile) {
       const parsed = input.refSlots
         ? ({ ok: true, mode: { kind: "list", slots: input.refSlots } } as const)
@@ -1166,27 +1101,13 @@ export default async function plugin(bb: BbPluginApi) {
       if (!parsed.ok) throw new Error(parsed.error);
       const limit = refLimit(route.model, route.gateway);
       const budget = Math.min(limit, input.refCap ?? (route.model === "qwen-image-2.1" ? QWEN_GENERATE_CAP : limit)) - sources.length;
-      // `auto` and `all` ask Jev which photos the picture needs; a hand-written list bypasses it.
-      const jev =
-        parsed.mode.kind === "list" || filledSlots(profile).length === 0
-          ? null
-          : await chooseWithJev(settings, {
-              prompt: input.prompt,
-              model: route.model,
-              gender: profile.gender,
-              sourceCount: sources.length,
-              filled: filledSlots(profile),
-            });
-      selection = jev?.used ?? { selector: "keywords" };
       const picked = selectRefs({
         prompt: input.prompt,
         filled: filledSlots(profile),
         mode: parsed.mode,
         budget,
         model: route.model,
-        ...(jev?.cues ? { cues: jev.cues.cues, noPerson: jev.cues.noPerson } : {}),
       });
-      noPerson = Boolean(jev?.cues?.noPerson);
       if (picked.rejected.length > 0) {
         throw new Error(
           `${picked.rejected.join(", ")} can only be sent to qwen-image-2.1 or wan-2.7 (bare-skin references). Pick one of them or remove ${picked.rejected.length > 1 ? "them" : "it"} from refs.`,
@@ -1211,7 +1132,7 @@ export default async function plugin(bb: BbPluginApi) {
       userPrompt: input.prompt,
       model: route.model,
       sourceCount: sources.length,
-      profile: profile && !noPerson
+      profile: profile
         ? {
             name: profile.name,
             gender: profile.gender,
@@ -1265,7 +1186,6 @@ export default async function plugin(bb: BbPluginApi) {
       profile,
       refsUsed,
       refsDropped,
-      selection,
       seed: result.seed,
       settings,
     };
@@ -1388,7 +1308,6 @@ export default async function plugin(bb: BbPluginApi) {
       ...(rendered.seed !== undefined ? { seed: rendered.seed } : {}),
       ...(rendered.profile ? { refsUsed: rendered.refsUsed } : {}),
       ...(rendered.refsDropped.length > 0 ? { refsDropped: rendered.refsDropped } : {}),
-      ...(rendered.profile ? selectionFields(rendered.selection) : {}),
       ...(input.gui
         ? {
             guiStyleId: input.gui.styleId,
@@ -3066,11 +2985,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (patch.kieKeyCatalog !== undefined) next.kieKeyCatalog = patch.kieKeyCatalog;
     if (patch.uiLocale !== undefined) next.uiLocale = patch.uiLocale;
     if (patch.concurrency !== undefined) next.concurrency = clampConcurrency(patch.concurrency);
-    if (typeof patch.jevRefs === "boolean") next.jevRefs = patch.jevRefs;
-    if (patch.jevBaseUrl !== undefined && patch.jevBaseUrl.trim() !== "") next.jevBaseUrl = patch.jevBaseUrl.trim();
-    if (patch.jevModel !== undefined && patch.jevModel.trim() !== "") next.jevModel = patch.jevModel.trim();
-    if (patch.jevKeyCatalog !== undefined) next.jevKeyCatalog = patch.jevKeyCatalog;
-    if (patch.jevFallbackKeyCatalog !== undefined) next.jevFallbackKeyCatalog = patch.jevFallbackKeyCatalog;
+    if (typeof patch.autoApproveGenerate === "boolean") next.autoApproveGenerate = patch.autoApproveGenerate;
     if (patch.blenderPath !== undefined && patch.blenderPath.trim() !== "") next.blenderPath = patch.blenderPath.trim();
     await writeSettings(next);
     providerLimiter.setLimit(next.concurrency);
@@ -3226,19 +3141,7 @@ export default async function plugin(bb: BbPluginApi) {
           slots: Object.fromEntries(Object.entries(person.refs).flatMap(([slot, photo]) => (photo ? [[slot, photo.id]] : []))),
         }
       : null;
-    const asked = item.refsJevInput;
-    const jev = asked
-      ? (({ state, questions }) => ({ state, questions }))(
-          buildJevRequest({
-            prompt: item.prompt,
-            model: asked.model as ModelId,
-            gender: asked.gender,
-            sourceCount: asked.sourceCount,
-            filled: asked.filled as SlotId[],
-          }),
-        )
-      : null;
-    return { generation: item, profile, jev };
+    return { generation: item, profile };
   };
 
   const save_gui_style: RpcHandlers["save_gui_style"] = async (input) =>
@@ -3530,9 +3433,10 @@ export default async function plugin(bb: BbPluginApi) {
     "                                     [--equipment \"rifle; knife\"] [--accessories \"helmet; left pauldron\"] [--image <design picture>]… --prompt <who the character is> [--json]",
     "  bb image-studio character cut --sheet <path> [--grid 1x2 | --items \"rifle; knife\"] [--json]   (re-cut a white sheet; free)",
     "  bb image-studio roblox projects|project|ref|delete …   (games; the same options as gui; --tags simulator,stylized,lowpoly,…)",
-    "  bb image-studio model projects|project|ref|delete …   (texture-by-UV projects; same theme options as gui)",
-    "  bb image-studio model generate --mode texture-uv --file <model.fbx|glb|blend> [--object NAME] [--size 1024|2048] [--variants 1-4] [--image <concept|style>]… [--subject …] [--concept-note …] [--project-concept true|false] [--concept-view front|back|left|right] [--parts \"mat=part; …\"] --prompt <style> [--project <name>] [--json]",
-    "  bb image-studio model generate --mode blueprint --image <concept> [--views front,side,back] [--sheet-style clay+wire|clean-line] [--soft \"rags; rope\"] [--rigid \"…\"] [--subject \"fire mop\"] [--project <name>] [--json]",
+    "  bb image-studio model projects|project|ref|delete …   (texture-by-UV projects; same theme options as gui; project accepts --fbx-scale <n>)",
+    "  bb image-studio model item list|create|show|attach|select|detach|export [--item <id>] [--step concept|blueprint|model|uv-guide|texture|preview] [--file <path>] [--image <path|id>] [--run <dir>] [--entry <id>] [--scale <n>] [--select] [--json]",
+    "  bb image-studio model generate --mode texture-uv [--file <model.fbx|glb|blend>] [--item <id>] [--object NAME] [--size 1024|2048] [--variants 1-4] [--image <concept|style>]… [--subject …] [--concept-note …] [--project-concept true|false] [--concept-view front|back|left|right] [--guide-fix on|off] [--parts \"mat=part; …\"] --prompt <style> [--project <name>] [--json]",
+    "  bb image-studio model generate --mode blueprint [--image <concept>] [--item <id>] [--views front,side,back] [--sheet-style clay+wire|clean-line] [--soft \"rags; rope\"] [--rigid \"…\"] [--subject \"fire mop\"] [--blueprint-model nano-banana-2.1|nano-banana-2-lite|muse-image] [--resolution 1K|2K] [--gateway kie|fal] [--project <name>] [--json]",
     "  bb image-studio roblox generate --mode icon|thumbnail|logo|loading|badges|passes|products|items|props|texture|skybox|decal|vfx|flipbook",
     "                                  [--project <game>] [--variants 1-4] [--frames 4|16] [--aspect 1:1|16:9|…] [--image <path>]… --prompt <what> [--json]",
     "                                  (list modes take the list in --prompt or --items: \"VIP; 2x Coins\")",
@@ -3558,7 +3462,7 @@ export default async function plugin(bb: BbPluginApi) {
       },
       {
         name: "refs",
-        summary: "Preview which reference photos a prompt would send (Jev or keyword rules); generates nothing",
+        summary: "Preview which reference photos a prompt would send; generates nothing",
         usage: "bb image-studio refs --profile <name> --prompt <text> [--model nano-banana-2.1] [--json]",
       },
       {
@@ -3588,8 +3492,8 @@ export default async function plugin(bb: BbPluginApi) {
       },
       {
         name: "model",
-        summary: "Texture by model UV: bake a UV guide in Blender, repaint with Muse, apply back and save color/guide/mask/preview",
-        usage: "bb image-studio model projects|project|ref|generate|delete …",
+        summary: "Texture by model UV, orthographic modeling blueprints, and the 3D item pipeline",
+        usage: "bb image-studio model projects|project|ref|item|generate|delete …",
       },
       {
         name: "web",
@@ -3655,8 +3559,7 @@ export default async function plugin(bb: BbPluginApi) {
           );
         }
         case "refs": {
-          // Preview of the reference choice for a prompt: nothing is generated and nothing is charged
-          // (only the few Jev tokens). Shows what `generate --refs auto` would send, and what the keyword rules would send.
+          // Preview of the reference choice for a prompt: nothing is generated and nothing is charged.
           const profileName = flag(argv, "--profile");
           const previewPrompt = flag(argv, "--prompt") || restAfter(argv, "refs");
           if (!profileName || !previewPrompt) return { exitCode: 1, stderr: usage };
@@ -3676,33 +3579,17 @@ export default async function plugin(bb: BbPluginApi) {
           const sourceCount = flags(argv, "--image").length;
           const filled = filledSlots(profile);
           const limit = Math.min(refLimit(route.model, route.gateway), route.model === "qwen-image-2.1" ? QWEN_GENERATE_CAP : 99) - sourceCount;
-          const keywords = selectRefs({ prompt: previewPrompt, filled, mode: { kind: "auto" }, budget: limit, model: route.model });
-          const jev = await chooseWithJev(settings, { prompt: previewPrompt, model: route.model, gender: profile.gender, sourceCount, filled });
-          const viaJev = jev?.cues
-            ? selectRefs({ prompt: previewPrompt, filled, mode: { kind: "auto" }, budget: limit, model: route.model, cues: jev.cues.cues, noPerson: jev.cues.noPerson })
-            : null;
-          const chosen = viaJev ?? keywords;
+          const chosen = selectRefs({ prompt: previewPrompt, filled, mode: { kind: "auto" }, budget: limit, model: route.model });
           return reply(
             {
               profile: profile.name,
               model: route.model,
               gateway: route.gateway,
               budget: limit,
-              selector: jev?.used.selector ?? "keywords",
-              provider: jev?.used.provider ?? null,
-              jevMs: jev?.used.ms ?? null,
-              jevError: jev?.used.error ?? null,
-              noPerson: Boolean(jev?.cues?.noPerson),
               used: chosen.used,
               dropped: chosen.dropped,
-              scores: jev?.used.scores ?? null,
-              keywordsWouldSend: keywords.used,
             },
-            [
-              `selector: ${jev?.used.selector ?? "keywords"}${jev?.used.provider ? ` via ${jev.used.provider} in ${jev.used.ms}ms` : ""}${jev?.used.error ? ` (Jev not used: ${jev.used.error})` : ""}`,
-              `would send: ${chosen.used.length > 0 ? chosen.used.join(", ") : "none"}${chosen.dropped.length > 0 ? ` (left out: ${chosen.dropped.join(", ")})` : ""}`,
-              `keyword rules would send: ${keywords.used.length > 0 ? keywords.used.join(", ") : "none"}`,
-            ].join("\n"),
+            `would send: ${chosen.used.length > 0 ? chosen.used.join(", ") : "none"}${chosen.dropped.length > 0 ? ` (left out: ${chosen.dropped.join(", ")})` : ""}`,
           );
         }
         case "sheet": {
@@ -3807,6 +3694,7 @@ export default async function plugin(bb: BbPluginApi) {
             falKey: Boolean(keys.fal),
             kieKey: Boolean(keys.kie),
             concurrency: settings.concurrency,
+            autoApproveGenerate: settings.autoApproveGenerate,
           };
           return reply(
             payload,
@@ -3816,6 +3704,7 @@ export default async function plugin(bb: BbPluginApi) {
               `fal.ai key: ${keys.fal ? "yes" : "no"}`,
               `kie.ai key: ${keys.kie ? "yes" : "no"}`,
               `Parallel generations: ${settings.concurrency}`,
+              `Auto-approve chat generations: ${settings.autoApproveGenerate ? "on" : "off"}`,
             ].join("\n"),
           );
         }
@@ -3877,7 +3766,7 @@ export default async function plugin(bb: BbPluginApi) {
           }
 
           const line = (record: Generation) =>
-            `Saved ${record.filename} via ${record.model} on ${record.gateway}${record.projectPath ? `\n${record.projectPath}` : ""}${record.refsUsed ? `\nReferences sent: ${record.refsUsed.length > 0 ? record.refsUsed.join(", ") : "none"}${record.refsDropped ? ` (left out: ${record.refsDropped.join(", ")})` : ""}` : ""}${record.refsSelector ? `\nReferences chosen by: ${record.refsSelector}${record.refsJevProvider ? ` via ${record.refsJevProvider} in ${record.refsJevMs}ms` : ""}${record.refsJevError ? ` (Jev not used: ${record.refsJevError})` : ""}` : ""}`;
+            `Saved ${record.filename} via ${record.model} on ${record.gateway}${record.projectPath ? `\n${record.projectPath}` : ""}${record.refsUsed ? `\nReferences sent: ${record.refsUsed.length > 0 ? record.refsUsed.join(", ") : "none"}${record.refsDropped ? ` (left out: ${record.refsDropped.join(", ")})` : ""}` : ""}`;
           const runOne = (job: BatchJob) => runGenerate({ ...job, projectId: ctx.projectId ?? null, cwd: ctx.cwd });
 
           type Row = { index: number; ok: boolean; record?: Generation; note?: string; error?: string; reloaded?: boolean; seconds: number };
@@ -4397,9 +4286,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_gui",
     description:
-      "Game GUI through Image Studio's GUI section, one GUI project per folder (Muse Image, English labels, picked frame size). Modes: ideas (4 mockups of a screen: 4 style directions for a fresh style, 4 takes inside a fixed one), screen (one mockup), elements (a list of separate elements on one sheet, cut into named transparent PNGs; states: normal/hover/pressed/disabled), kit (the standard UI kit of the style in two sheets, cut). For website interfaces and site graphics call image_studio_web instead. Runs at once, no Send form.",
-    instructions:
-      "For game interface work (GUI, HUD, menus, buttons, frames, UI icons) call image_studio_gui instead of image_studio_generate; for website interfaces (site pages, sections, site icons) and other site graphics call image_studio_web. Generations go to the GUI project of this thread's folder (created on first use, named after the folder); pass project only to write into another one (`bb image-studio gui projects`). In a Roblox game's folder the game's GUI lands in that game. A project with nothing fixed yet makes ideas explore 4 preset directions; once it has presets, palette or references, ideas are 4 takes inside its style. prompt: ideas/screen — what the screen holds (\"settings window: tabs Graphics, Audio; sliders; Save button\"); elements — the list, one per line or separated by \";\" (\"Play button with the label 'PLAY'; gold coin icon\"); kit — optional extra wishes. Do not describe the style in prompt: the plugin adds the style's theme, palette, presets and reference pictures. Report the saved paths and parts folders to the user. To make an approved picture the project's style reference: bb image-studio gui ref --image <path or gallery id>. Set theme/presets/palette: bb image-studio gui project --theme … --tags … --palette ….",
+      "Generate game GUI (ideas, screen mockup, cut elements list with optional states, or UI kit) on Muse Image. Runs at once; for website graphics use image_studio_web.",
     presentation: {
       label: { pending: "Generating GUI", completed: "Generated GUI" },
       icon: { glyph: "Palette" },
@@ -4436,9 +4323,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_character",
     description:
-      "Game characters for 3D through Image Studio's Characters section, one Characters project per folder (Muse Image). Modes: ideas (4 concepts, each the full body from the front and the back on one picture, straight-on; may hold their equipment), model (the front view for image-to-3D and rigging: symmetric A-pose, empty hands, plain white, orthographic), turnaround (front and back side by side, cut into views/front.png and views/back.png), equipment (the held items alone on one sheet, side view, cut into parts/*.png), accessories (worn pieces — helmet, hair, pauldrons, wings, cape — alone on one sheet, cut into parts/*.png). body blocky = a Roblox R15 block avatar with flat-painted clothing whose turnaround the toolkit's roblox_blocky.py builds in Blender. Runs at once, no Send form.",
-    instructions:
-      "For a game character meant for a 3D model (Hunyuan3D / TRELLIS on gpu3d, Roblox Avatar Setup, UniRig) call image_studio_character, not image_studio_generate. Split the request: prompt = who the character is and what it wears (helmet, mask, vest, pouches, boots stay on the body); equipment = everything held in the hands or carried apart (rifle, axe, torch, shield, backpack if it should come off), \";\"-separated. The plugin keeps equipment out of model and turnaround and draws it with mode equipment, so a weapon never grows into the body mesh. name = a short file name (\"soldier\"). body = humanoid (default; also zombies, robots, anything on two legs with arms) | quadruped (horse, wolf, beast on four legs; its 3D picture is a three-quarter view) | winged (wings spread out: harpy, dragon, bat) | legless (serpent, slime, ghost, floating body) | blocky (a Roblox R15 block avatar: exact block proportions, arms down, clothing painted flat on the block faces; put helmets, hair, pauldrons, wings, capes in accessories and draw them with mode accessories; the turnaround goes to Roblox/toolkit assets3d/roblox_blocky.py, which builds the 15 R15 blocks in Blender with the views projected onto them): it picks the neutral rigging pose. Flow: ideas → the user picks one → model with images=[that picture] → turnaround (front and back) with images=[the model front.png] → equipment with images=[the idea picture]. Do not describe the pose, background, camera or art style in prompt: the plugin adds the A-pose, white background, orthographic camera and the project's theme, presets and approved characters. Set the look: bb image-studio character project --theme … --tags stylized|blocky|chibi|lowpoly|realistic|toon|painted; make an approved character a reference: bb image-studio character ref --image <path>. Report front.png, views/ and parts/ paths; the front.png (or views/front.png) is the image-to-3D input.",
+      "Generate 3D game character sheets on Muse Image (ideas, A-pose model front, front/back turnaround, separate held equipment, or blocky R15 accessories). Pass held items in equipment, not prompt.",
     presentation: {
       label: { pending: "Drawing a character", completed: "Drew a character" },
       icon: { glyph: "UserRound" },
@@ -4483,9 +4368,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_item",
     description:
-      "Manage a model-section item (concept → blueprint → model → uv-guide → texture → preview): create, list, show status, attach files or runs by reference, select an entry.",
-    instructions:
-      "Use image_studio_item to drive the item pipeline. action create|list|show|attach|select|detach|export. item is the slug id. attach: step concept|blueprint|model|uv-guide|texture|preview; file for model paths; image for concept paths or gallery ids; run for an existing model run folder (texture/preview run roots expand to one entry per take-N). detach: step and entry remove a bad attach without deleting files. show returns itemSummary text describing the next step.",
+      "Manage a 3D model item pipeline (concept, blueprint, model, uv-guide, texture, preview, export): create, list, show, attach, select, detach, export.",
     presentation: {
       label: { pending: "Updating item", completed: "Updated item" },
       icon: { glyph: "Palette" },
@@ -4629,9 +4512,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_model",
     description:
-      "Game model textures and modeling blueprints (Muse Image). Mode texture-uv: Blender bakes a colour guide on the project host, Muse repaints each UV island, the result is applied back with a before/after preview. Mode blueprint: orthographic clay wireframe views cut from one sheet for a 3D artist (decorative reference, not a mesh). Runs at once, no Send form.",
-    instructions:
-      "texture-uv: pass mode texture-uv, the model path, and a style prompt. Optional images (up to 2): concept art, then style reference. Output: image-studio/model/<project>/<take>/ with color.png, guide.png, mask.png, preview.png, parts.json, model.blend and manifest.json. blueprint: pass mode blueprint and images[0] as concept; optional views (front, side, back, top), style clay+wire or clean line, soft (dangling parts), rigid, subject, sideSeparate (default true). Output: image-studio/model/<project>/<run>/blueprint/ with sheet.png, side-sheet.png when side is drawn separately, one PNG per view, and views.json (anchors for soft parts, sheetSideSimilarity). By default the side view is always a second Muse call (90° profile with the cut front as image 2). Set sideSeparate false to keep the side from the main sheet only. In a Roblox game folder the project inherits the game's look like GUI and Characters.",
+      "Generate 3D model UV textures (texture-uv via Blender UV guide + Muse repaint) or orthographic modeling blueprints (blueprint from concept image).",
     presentation: {
       label: { pending: "Working on model image", completed: "Finished model image" },
       icon: { glyph: "Palette" },
@@ -4723,9 +4604,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_roblox",
     description:
-      "Roblox game assets through Image Studio's Roblox section, one game per folder (Muse Image), fitted to what Roblox takes. Modes: icon (512×512), thumbnail (1920×1080; variants 3-4 make a set of different shots), logo (transparent title logo), loading (loading screen art), badges / passes / products (opaque 512×512 icons composed for the circle crop, cut from one sheet), items (transparent item icons), props (props and buildings on white, cut for image-to-3D), texture (seamless color.png + normal.png 1024), skybox (the six Sky faces), decal (a flat picture for a surface), vfx (glowing particle textures, transparent), flipbook (a 2×2 or 4×4 particle animation). Runs at once, no Send form.",
-    instructions:
-      "For Roblox game art call image_studio_roblox: the game icon, thumbnails, logo, badges, game passes, developer products, item icons, props for 3D, textures, skyboxes, decals and particle effects. The game's GUI goes to image_studio_gui and its characters to image_studio_character: in a game's folder they land in that game and share its look. Generations go to the game of this thread's folder (created on first use, named after the folder); pass project only for another game (`bb image-studio roblox projects`). prompt: what the picture shows (icon, thumbnail, decal, flipbook), the surface (texture), the sky (skybox), the name in quotes (logo); for badges, passes, products, items, props and vfx the list, one per line or separated by \";\" (\"VIP; 2x Coins; Speed boost\"). variants 1-4 draws takes of single pictures; frames 4|16 for flipbook; aspect for decal. Do not describe the art style: the plugin adds the game's theme, art style and approved art. Report the finished files (icon.png, thumbnail.png, parts/, SkyboxFt.png…) and manifest.json, which says where each goes in Roblox. Set the look: bb image-studio roblox project --theme … --tags simulator|stylized|lowpoly|realistic|anime|horror|cartoon|voxel; make approved art a reference: bb image-studio roblox ref --image <path>.",
+      "Generate Roblox game assets fitted to Roblox sizes (icon, thumbnail, logo, loading, \";\" lists for badges/passes/products/items/props/vfx, texture, skybox, decal, flipbook).",
     presentation: {
       label: { pending: "Drawing Roblox assets", completed: "Drew Roblox assets" },
       icon: { glyph: "Palette" },
@@ -4768,9 +4647,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_web",
     description:
-      "Website graphics through Image Studio's Web section, one site project per folder (Muse Image), fitted to what a site takes. Modes: ideas (4 desktop landing-page directions, 1536×1024), page (a full-length page mockup), mobile (a phone-screen mockup), block (one section at desktop width), logo (a transparent wordmark), favicon (favicon.ico 16/32/48 + favicon-16/32 + icon-192/512 + apple-touch-icon 180 + maskable icon + site.webmanifest, all cut from one mark), og (a 1200×630 social share card), hero (1920×1080 with a calm area for the headline), cover (1600×900 article cover), illustrations (spot illustrations cut into transparent PNGs, at most 6), icons (one series cut into transparent squares, at most 16), background (1920×1080, no text), pattern (a seamless 1024 tile). Every folder gets manifest.json saying where each file goes on the site. Runs at once, no Send form.",
-    instructions:
-      "For site graphics call image_studio_web: page and section mockups (desktop and mobile), the logo, the favicon set, the og share card, hero and cover pictures, spot illustrations, icon series, backgrounds and seamless patterns. Generations go to the site project of this thread's folder (created on first use, named after the folder); pass project only for another site (`bb image-studio web projects`). prompt: what the picture shows (hero, og, cover, background, pattern, the logo's name in quotes); for illustrations and icons the list, one per line or separated by \";\" (\"empty state: no posts; 404: lost astronaut\"). variants 1-4 draws takes of single pictures. Do not describe the style in prompt: the plugin adds the site's theme, palette, style presets and approved references. Report the finished files and manifest.json, which pairs every file with its place on the site (public/favicon.ico, public/og.png…) and the html tag that shows it. Set the look: bb image-studio web project --theme … --tags minimal|corporate|playful|editorial|brutalist|dark-tech|luxury|flat-illustration|clay-3d --palette background=#0A0A12,…; make approved art a reference: bb image-studio web ref --image <path>.",
+      "Generate website graphics and manifest.json (ideas, page/mobile/block mockup, logo, favicon set, og, hero, cover, \";\" lists for illustrations/icons, background, pattern).",
     presentation: {
       label: { pending: "Drawing site graphics", completed: "Drew site graphics" },
       icon: { glyph: "Palette" },
@@ -4807,11 +4684,9 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "image_studio_generate",
     description:
-      "Generate a project photo through Image Studio, or edit existing pictures passed in images (file path, gallery id, or URL). Always call this instead of the CLI when chatting with the user: it opens buttons for model, aspect ratio, and size with the last choice preselected. Nano Banana size defaults to 2K. With a profile, the plugin attaches the reference sheet photos it needs (refs: auto by default). Wait for Send.",
-    instructions:
-      "Not for game interfaces (GUI, HUD, buttons, UI kits — image_studio_gui), website interfaces and site graphics (image_studio_web), or game characters, their turnarounds or weapons (image_studio_character): those run at once without the Send form, at the sizes their section fixes, and need no confirmation. When the user wants a photo, call image_studio_generate with the scene prompt (and profile name if they named a person). To change an existing picture, pass it in images and write an edit prompt. Do not pass model/aspect/size unless the user named them this turn. Do not describe the person's face or body in prompt: the plugin injects the identity and the reference photos. Pass refs only to force slots (\"all\", or e.g. \"face-front,body-back\"); leave it out for the automatic choice. The result lists the reference slots that were sent. Do not run bb image-studio generate in chat — that skips the picker. Wait until the user presses Send.",
+      "Generate or edit a photo in chat (opens the Send picker unless auto-approve is on in settings; attaches profile references automatically). Pass images to edit.",
     presentation: {
-      label: { pending: "Waiting to generate a photo", completed: "Generated a photo" },
+      label: { pending: "Generating a photo", completed: "Generated a photo" },
       icon: { glyph: "Palette" },
     },
     parameters: z.object({
@@ -4841,57 +4716,61 @@ export default async function plugin(bb: BbPluginApi) {
       if (input.profile && !profile) {
         return { content: [{ type: "text", text: `No person profile named "${input.profile}".` }], isError: true };
       }
-      let result;
-      try {
-        result = await bb.ui.requestInput(
-          {
-            threadId: ctx.threadId,
-            rendererId: GENERATE_PICKER_ID,
-            title: "Generate photo",
-            payload: JSON.parse(
-              JSON.stringify({
-                prompt: input.prompt,
-                profileName: profile?.name ?? null,
-                sourceImages: input.images ?? [],
-                models: MODEL_IDS.map((id) => ({
-                  id,
-                  enabled: modelEnabled(id, enabledFromSettings(settings)),
-                })),
-                selected,
-                locale: settings.uiLocale === "auto" ? undefined : settings.uiLocale,
-              }),
-            ),
-          },
-          { signal: ctx.signal },
-        );
-      } catch (error) {
-        return {
-          content: [
+      let choiceData: LastChoice = selected;
+      if (!settings.autoApproveGenerate) {
+        let result;
+        try {
+          result = await bb.ui.requestInput(
             {
-              type: "text",
-              text: `Could not show the generate buttons (${describe(error)}). Only one prompt can wait at a time.`,
+              threadId: ctx.threadId,
+              rendererId: GENERATE_PICKER_ID,
+              title: "Generate photo",
+              payload: JSON.parse(
+                JSON.stringify({
+                  prompt: input.prompt,
+                  profileName: profile?.name ?? null,
+                  sourceImages: input.images ?? [],
+                  models: MODEL_IDS.map((id) => ({
+                    id,
+                    enabled: modelEnabled(id, enabledFromSettings(settings)),
+                  })),
+                  selected,
+                  locale: settings.uiLocale === "auto" ? undefined : settings.uiLocale,
+                }),
+              ),
             },
-          ],
-          isError: true,
-        };
-      }
-      if (result.outcome === "cancelled") {
-        return {
-          content: [
-            {
-              type: "text",
-              text:
-                result.reason === "timeout"
-                  ? "The generate form timed out. Ask the user again if they still want the photo."
-                  : "The user cancelled the generate form. Do not generate.",
-            },
-          ],
-          isError: true,
-        };
-      }
-      const choice = pickerResponseSchema.safeParse(result.value);
-      if (!choice.success) {
-        return { content: [{ type: "text", text: "The generate form returned an invalid choice." }], isError: true };
+            { signal: ctx.signal },
+          );
+        } catch (error) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Could not show the generate buttons (${describe(error)}). Only one prompt can wait at a time.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+        if (result.outcome === "cancelled") {
+          return {
+            content: [
+              {
+                type: "text",
+                text:
+                  result.reason === "timeout"
+                    ? "The generate form timed out. Ask the user again if they still want the photo."
+                    : "The user cancelled the generate form. Do not generate.",
+              },
+            ],
+            isError: true,
+          };
+        }
+        const choice = pickerResponseSchema.safeParse(result.value);
+        if (!choice.success) {
+          return { content: [{ type: "text", text: "The generate form returned an invalid choice." }], isError: true };
+        }
+        choiceData = choice.data;
       }
 
       let cwd: string | undefined;
@@ -4911,23 +4790,23 @@ export default async function plugin(bb: BbPluginApi) {
         const record = await runGenerate({
           projectId: ctx.projectId || null,
           prompt: input.prompt,
-          model: choice.data.model,
-          gateway: choice.data.gateway,
+          model: choiceData.model,
+          gateway: choiceData.gateway,
           profile: profile?.name ?? input.profile,
           images: input.images,
           refs: input.refs,
-          aspectRatio: choice.data.aspectRatio,
-          resolution: modelUsesResolution(choice.data.model) ? choice.data.resolution : undefined,
+          aspectRatio: choiceData.aspectRatio,
+          resolution: modelUsesResolution(choiceData.model) ? choiceData.resolution : undefined,
           cwd,
           hostId,
         });
         return [
           `Saved ${record.filename} via ${record.model} on ${record.gateway}`,
           record.width && record.height ? `${record.width}×${record.height}` : null,
-          modelUsesResolution(choice.data.model) ? `size ${choice.data.resolution}` : null,
+          modelUsesResolution(choiceData.model) ? `size ${choiceData.resolution}` : null,
           record.projectPath ? record.projectPath : null,
           record.refsUsed
-            ? `References sent: ${record.refsUsed.length > 0 ? record.refsUsed.join(", ") : "none"}${record.refsDropped ? ` (left out: ${record.refsDropped.join(", ")})` : ""}${record.refsSelector ? ` [chosen by ${record.refsSelector}]` : ""}`
+            ? `References sent: ${record.refsUsed.length > 0 ? record.refsUsed.join(", ") : "none"}${record.refsDropped ? ` (left out: ${record.refsDropped.join(", ")})` : ""}`
             : null,
         ]
           .filter(Boolean)
@@ -4950,6 +4829,8 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.configure(() => ({
     tools: ["image_studio_generate", "image_studio_gui", "image_studio_character", "image_studio_roblox", "image_studio_web", "image_studio_item", "image_studio_model"],
     skills: ["image-studio"],
+    instructions:
+      "Read the image-studio skill before generating or editing images. Route by target: image_studio_generate for photos/edits (opens the Send picker unless auto-approve is on in settings; do not describe a profile's face/body or pass model/aspect/size unless asked), image_studio_web for website graphics, image_studio_gui for game UI, image_studio_character for 3D character sheets/equipment, image_studio_roblox for Roblox game assets, image_studio_model for UV textures/blueprints, image_studio_item for the 3D item pipeline. Section tools run at once without the Send form; do not put style, pose, camera or background in their prompt.",
   }));
 
   // Finish what the plugin can before a reload: refuse new jobs, give running ones time to save.

@@ -19,19 +19,6 @@ export const generationSchema = z.object({
   seed: z.number().int().optional(),
   /** Reference-sheet slots sent with this generation, in image order. */
   refsUsed: z.array(z.string()).optional(),
-  /** Who chose the reference slots: Jev, or the keyword rules (no key, an error, a timeout, or Jev switched off). */
-  refsSelector: z.enum(["jev", "keywords"]).optional(),
-  /** Jev answers for debugging: probability per slot, plus person / nudity / viewpoint. */
-  refsScores: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
-  /** Which Jev endpoint answered ("openlux" or "typesafe") and how long it took. */
-  refsJevProvider: z.string().optional(),
-  refsJevMs: z.number().optional(),
-  /** Why Jev was not used, when it was tried. */
-  refsJevError: z.string().optional(),
-  /** What Jev was asked about besides the prompt; `generation_detail` rebuilds the exact state and questions from it. */
-  refsJevInput: z
-    .object({ model: z.string(), gender: z.enum(["male", "female"]), sourceCount: z.number().int(), filled: z.array(z.string()) })
-    .optional(),
   /** Slots wanted but not sent (over the model's image cap, or listed by hand and empty). */
   refsDropped: z.array(z.string()).optional(),
   /** GUI section: the style, mode and job label ("idea 2: gothic", "kit wide") of a GUI picture. */
