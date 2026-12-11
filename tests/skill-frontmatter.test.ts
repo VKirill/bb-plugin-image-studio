@@ -90,6 +90,7 @@ test("every skills/**/SKILL.md: valid frontmatter, name matches folder, descript
     const { name, description } = parseSkillFrontmatter(file);
     assert.equal(name, basename(dirname(file)), `${file}: name must match parent folder`);
     assertSkillDescriptionLength(description);
+    assert.ok(description.length <= 200, `${file}: keep startup skill description <= 200 chars (got ${description.length})`);
   }
 });
 

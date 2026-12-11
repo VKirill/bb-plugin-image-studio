@@ -1,6 +1,6 @@
 ---
 name: image-studio
-description: "Generate or edit images in the current BB project through Image Studio (fal.ai and kie.ai — Nano Banana, Muse Image, GPT Image, FLUX.2, Seedream, Grok Imagine, Qwen, Wan; people profiles). Use when the user wants a picture, photo, or poster; website graphics (page/mobile/section mockups, logo, favicon set, og card, hero, cover, spot illustrations, icons, backgrounds, patterns); game GUI (menus, HUD, buttons, UI kit); a game character for 3D (A-pose front, turnaround, weapons and R15 accessories apart); Roblox game art (icon, thumbnails, logo, loading, badges, passes, products, items, props, textures, skybox, decals, particles, flipbooks); texture a 3D model by its UV, a modeling blueprint from a concept, or a 3D item pipeline; a named person from profiles; or 18+ / adult / NSFW (Qwen by default, Wan fallback)."
+description: "Generate or edit images via Image Studio (fal.ai/kie.ai): photos, people profiles, web & game UI, 3D/Roblox assets, UV textures, blueprints, 18+."
 ---
 
 # Image Studio
