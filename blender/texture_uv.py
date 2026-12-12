@@ -42,6 +42,8 @@ VIEW_DIRS = {
 
 
 def parse_prepare_args(args):
+    if len(args) < 2:
+        raise SystemExit("Usage: prepare <model|test> <outDir> [--object NAME] [--size 1024|2048]")
     src = args[0]
     out = args[1]
     object_name = None
@@ -1122,6 +1124,8 @@ def apply():
         parent = os.path.dirname(os.path.normpath(out))
         guide_path = os.path.join(parent, "guide.png")
     guide_img = bpy.data.images.load(guide_path) if os.path.isfile(guide_path) else None
+    if not os.path.isfile(color_path):
+        raise SystemExit(f"Color texture does not exist: {color_path}")
     color_img = bpy.data.images.load(color_path)
     normal_img = None
     if normal_path and os.path.isfile(normal_path):
@@ -1153,6 +1157,8 @@ def apply():
 
 
 def parse_export_args(args):
+    if len(args) < 2:
+        raise SystemExit("Usage: export <takeDir|blend> <outDir> --scale <s> --uv ImageStudioUV [--name itemId]")
     src = args[0]
     out = args[1]
     scale = 1.0

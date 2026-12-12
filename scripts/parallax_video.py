@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -187,6 +188,8 @@ def parse_depths(raw: str | None, count: int) -> list[float]:
     values: list[float] = []
     for part in parts:
         val = float(part)
+        if not math.isfinite(val):
+            raise ValueError(f"Depth multiplier must be finite (got {part}).")
         if val < 0.0:
             raise ValueError(f"Depth multiplier must be >= 0 (got {val}).")
         values.append(val)
@@ -351,6 +354,10 @@ def main(argv: list[str] | None = None) -> int:
 
     depths = parse_depths(args.depths, len(layer_paths))
     base_w, base_h = read_image_size(layer_paths[0], ffmpeg_bin=ffmpeg_bin)
+    for other in layer_paths[1:]:
+        ow, oh = read_image_size(other, ffmpeg_bin=ffmpeg_bin)
+        if ow != base_w or oh != base_h:
+            raise SystemExit(f"All layer images must match layer 0 dimensions {base_w}x{base_h} (got {other}: {ow}x{oh}).")
     out_w = _even(args.width if args.width is not None else base_w)
     out_h = _even(args.height if args.height is not None else base_h)
 

@@ -18,6 +18,7 @@ import {
 } from "./src/model";
 import { BLUEPRINT_VIEW_NAMES, type BlueprintStyle, type BlueprintViewName } from "./src/blueprint";
 import type { RpcApi } from "./src/rpc-api";
+import type { StudioInitialImage } from "./src/modules/studio/ui/studio-panel";
 import { ITEM_STEPS, type ItemStep } from "./src/item";
 import {
   buildStepStrip,
@@ -93,7 +94,7 @@ export function ModelPanel({
   onConsumeInitialItemId?: () => void;
   onError: (cause: unknown) => void;
   onChanged: () => void;
-  onOpenInStudio?: (item: { id: string; projectId: string; prompt: string; projectPath?: string | null }) => void;
+  onOpenInStudio?: (img: StudioInitialImage) => void;
 }) {
   const [styleId, setStyleId] = useState(styles[0]?.id ?? "");
   const [subTab, setSubTab] = useState<"runs" | "items">(initialItemId ? "items" : "runs");
@@ -202,7 +203,7 @@ export function ModelPanel({
   const ready =
     mode === "texture-uv"
       ? modelPath.trim() !== "" && taskPrompt.trim() !== ""
-      : conceptPath.trim() !== "" && subject.trim() !== "";
+      : conceptPath.trim() !== "";
 
   const generate = () => {
     if (!ready) return;
@@ -239,6 +240,7 @@ export function ModelPanel({
         soft: mode === "blueprint" ? splitList(softText) : undefined,
         rigid: mode === "blueprint" ? splitList(rigidText) : undefined,
         sideSeparate: mode === "blueprint" ? sideSeparate : undefined,
+        ...(mode === "texture-uv" ? { engine } : {}),
       })
       .then((result) => {
         if (result.errors.length > 0) onError(result.errors.join(" | "));
@@ -261,12 +263,19 @@ export function ModelPanel({
     : null;
   const hasPbr = (take: ModelTakeWithThumbs) => take.mode === "texture-uv" && Boolean(take.thumbs.normal ?? take.thumbs.color);
   const previewThumb = selectedTake && previewTab !== "compare" ? (selectedTake.thumbs[previewTab] ?? null) : null;
+  const activePreviewUri = previewThumb
+    ? "data:" + previewThumb.mimeType + ";base64," + previewThumb.base64
+    : afterThumb
+      ? "data:" + afterThumb.mimeType + ";base64," + afterThumb.base64
+      : beforeThumb
+        ? "data:" + beforeThumb.mimeType + ";base64," + beforeThumb.base64
+        : null;
 
   const openSelectedInStudio = () => {
-    if (!selectedTake || !onOpenInStudio) return;
+    if (!selectedTake || !onOpenInStudio || !activePreviewUri) return;
     onOpenInStudio({
       id: selectedTake.id,
-      projectId: styleId,
+      dataUri: activePreviewUri,
       prompt: selectedTake.prompt,
       projectPath: selectedTake.folder,
     });
@@ -819,7 +828,7 @@ export function ModelPanel({
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-medium">{t("modelCompareTitle", {}, locale)}</h2>
                     {onOpenInStudio && selectedTake ? (
-                      <Button type="button" size="sm" variant="outline" onClick={openSelectedInStudio}>
+                      <Button type="button" size="sm" variant="outline" onClick={openSelectedInStudio} disabled={!activePreviewUri}>
                         <Icon name="Eye" className="size-4" />
                         {t("assetsOpenInStudio", {}, locale)}
                       </Button>

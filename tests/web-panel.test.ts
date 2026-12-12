@@ -127,7 +127,7 @@ test("app.tsx Gallery quick bar enables aspect ratio picker and forwards aspectR
   assert.match(app, /api\.generate\(\{[\s\S]*?aspectRatio,/);
 });
 
-test("rpcApi strips explicit undefined properties so BB JSON RPC validation never fails", async () => {
+test("rpcApi strips explicit undefined properties, array holes, and non-finite numbers", async () => {
   const { rpcApi } = await import("../src/rpc-api.ts");
   const seen: Array<{ method: string; arg: unknown }> = [];
   const fakeClient = {
@@ -143,18 +143,22 @@ test("rpcApi strips explicit undefined properties so BB JSON RPC validation neve
     mode: "chat-layers",
     prompt: "duck sticker",
     projectId: undefined,
-    nested: { keep: 1, drop: undefined },
+    badNum: Number.NaN,
+    list: ["a", undefined, "b"],
+    nested: { keep: 1, drop: undefined, inf: Number.POSITIVE_INFINITY },
   });
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0]!.arg, {
     mode: "chat-layers",
     prompt: "duck sticker",
+    list: ["a", "b"],
     nested: { keep: 1 },
   });
   assert.equal("projectId" in (seen[0]!.arg as Record<string, unknown>), false);
+  assert.equal("badNum" in (seen[0]!.arg as Record<string, unknown>), false);
 });
 
-test("package.json is version 0.12.2", () => {
+test("package.json is version 0.12.3", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.12.2");
+  assert.equal(pkg.version, "0.12.3");
 });

@@ -1025,7 +1025,10 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                   onConsumeInitialItemId={consumeModelTargetItemId}
                   onError={report}
                   onChanged={load}
-                  onOpenInStudio={(item) => void openInStudio(item)}
+                  onOpenInStudio={(img) => {
+                    setStudioInitialImage(img);
+                    setTab("studio");
+                  }}
                 />
               </div>
 

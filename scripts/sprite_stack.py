@@ -98,7 +98,8 @@ def _fit_view(img: Any, target_w: int, target_h: int, Image: Any, *, align_botto
     scale = min(target_w / sw, target_h / sh)
     nw = max(1, min(target_w, int(round(sw * scale))))
     nh = max(1, min(target_h, int(round(sh * scale))))
-    resized = img.resize((nw, nh), Image.Resampling.NEAREST)
+    NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST")
+    resized = img.resize((nw, nh), NEAREST)
     canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
     ox = (target_w - nw) // 2
     oy = (target_h - nh) if align_bottom else (target_h - nh) // 2

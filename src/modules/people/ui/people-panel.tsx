@@ -334,7 +334,7 @@ function ActiveProfileView({
     if (name.trim() === "" || saving) return;
     setSaving(true);
     void Promise.resolve(onSaveProfile({ id: active.id, name: name.trim(), heightCm: parseHeight(height) }))
-      .catch(() => undefined)
+      .catch((cause) => onError?.(cause))
       .finally(() => setSaving(false));
   };
 

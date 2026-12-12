@@ -296,7 +296,7 @@ export function SpritesMode({
       const preview = await api.generation_preview({
         id: item.id,
         projectId: item.projectId,
-        variant: "original",
+        variant: "full",
       });
       setSpriteRefUri(`data:${preview.mimeType};base64,${preview.base64}`);
       setGalleryOpen(false);
@@ -625,6 +625,11 @@ export function SpritesMode({
           className={`flex min-h-[20rem] flex-1 items-center justify-center overflow-auto p-4 ${stageClass}`}
           style={stageStyle}
         >
+          {spriteResult?.result.warnings && spriteResult.result.warnings.length > 0 ? (
+            <p className="mx-3 mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700" role="status">
+              {spriteResult.result.warnings.join("; ")}
+            </p>
+          ) : null}
           {spriteResult ? (
             <div className="flex flex-col items-center gap-3">
               <SpritePlayerCanvas

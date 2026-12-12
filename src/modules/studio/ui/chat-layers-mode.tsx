@@ -376,15 +376,19 @@ export function ChatLayersMode({
         sourceDataUri,
         target,
       });
+      const mimeType = (/^data:([^;]+);/.exec(upscaled.dataUri)?.[1] ?? "image/png");
       const updatedResult: StudioRunOutput = activeResult
         ? {
             ...activeResult,
             id: upscaled.id,
             path: upscaled.path,
+            mimeType,
             dataUri: upscaled.dataUri,
             width: upscaled.width ?? activeResult.width,
             height: upscaled.height ?? activeResult.height,
             layers: undefined,
+            svgContent: undefined,
+            svgPath: undefined,
           }
         : {
             ok: true,
@@ -393,14 +397,27 @@ export function ChatLayersMode({
             model: "nano-banana-3-upscale",
             gateway: "kie",
             path: upscaled.path,
-            mimeType: "image/png",
+            mimeType,
             dataUri: upscaled.dataUri,
             width: upscaled.width,
             height: upscaled.height,
             elapsedMs: 0,
+            layers: undefined,
+            svgContent: undefined,
+            svgPath: undefined,
           };
       setActiveResult(updatedResult);
       setSelectedLayerId(null);
+      setHiddenLayerIds(new Set());
+      setChatHistory((prev) => [
+        {
+          id: upscaled.id,
+          prompt: t(target === "4K" ? "studioUpscale4k" : "studioUpscale2k", {}, locale),
+          result: updatedResult,
+          hadMask: false,
+        },
+        ...prev,
+      ]);
       clearMask();
       onChanged();
     } catch (cause) {
@@ -540,6 +557,11 @@ export function ChatLayersMode({
             ) : null}
           </div>
         </div>
+        {activeResult?.warnings && activeResult.warnings.length > 0 ? (
+          <p className="mx-3 mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-700" role="status">
+            {activeResult.warnings.join("; ")}
+          </p>
+        ) : null}
 
         <div
           className={`relative flex min-h-[18rem] flex-1 items-center justify-center overflow-auto p-4 ${backdropSurface.className}`}

@@ -234,7 +234,7 @@ export function SpriteStackMode({
     void navigator.clipboard?.writeText(value).then(() => {
       setCopiedPath(value);
       window.setTimeout(() => setCopiedPath((cur) => (cur === value ? null : cur)), 1500);
-    });
+    }).catch(() => setCopiedPath(null));
   };
 
   const onTurntablePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {

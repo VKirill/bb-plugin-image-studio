@@ -89,6 +89,7 @@ export const imageStudioGenerateParamsSchema = z.object({
   frames: z.number().int().min(2).max(16).optional(),
   layout: z.enum(["row", "grid"]).optional(),
   sliceCount: z.number().int().min(8).max(64).optional(),
+  voxelSize: z.number().int().min(16).max(256).optional(),
   pbrMaps: z.array(z.enum(["normal", "depth", "roughness"])).optional(),
   isPixelArt: z.boolean().optional(),
 });
@@ -130,7 +131,7 @@ export const imageStudioModelParamsSchema = z
     soft: z.array(z.string().min(1)).optional(),
     rigid: z.array(z.string().min(1)).optional(),
     sideSeparate: z.boolean().optional(),
-    blueprintModel: z.enum(["nano-banana-3", "nano-banana-2.1", "nano-banana-2-lite", "muse-image"]).optional(),
+    blueprintModel: z.enum(["nano-banana-3", "nano-banana-2.1", "nano-banana-2", "muse-image"]).optional(),
     resolution: z.enum(["1K", "2K"]).optional(),
     gateway: z.enum(["openlux", "kie", "fal"]).optional(),
     guideFix: z.enum(["on", "off"]).optional(),
@@ -367,7 +368,10 @@ export function createAgentTools(deps: AgentToolsDeps) {
         const [sourceDataUri] = await deps.sourceDataUris([sourceImg], ctx.projectId || null, cwd, hostId);
         // Confirmed picker choice takes precedence over the agent's initial suggestion.
         const rawTarget = (choiceData.resolution ?? input.resolution ?? "2K").toUpperCase();
-        const target = rawTarget === "4K" || rawTarget === "8K" ? rawTarget : "2K";
+        if (rawTarget !== "2K" && rawTarget !== "4K" && rawTarget !== "8K") {
+          return { content: [{ type: "text" as const, text: `Upscale target must be one of "2K", "4K", "8K" (got "${rawTarget}").` }], isError: true };
+        }
+        const target = rawTarget;
         const out = await deps.trackJob(() =>
           studioService.studioUpscale({
             projectId: ctx.projectId || undefined,
@@ -447,6 +451,7 @@ export function createAgentTools(deps: AgentToolsDeps) {
             frames: input.frames,
             layout: input.layout,
             sliceCount: input.sliceCount,
+            voxelSize: input.voxelSize,
             pbrMaps: input.pbrMaps,
           }),
         );

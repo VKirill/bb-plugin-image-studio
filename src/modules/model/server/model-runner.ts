@@ -404,6 +404,7 @@ export function createModelRunner(deps: ModelRunnerDeps) {
     conceptView?: ModelConceptView;
     guideFix?: "on" | "off";
     pbr?: boolean;
+    engine?: "nb3" | "muse";
     cwd?: string;
     hostId?: string;
     originLabel?: string;
@@ -454,11 +455,16 @@ export function createModelRunner(deps: ModelRunnerDeps) {
 
     const settings = await deps.readSettings();
     const keys = await deps.resolvedKeys();
-    const uvEngine = pickTextureUvEngine(enabledFromSettings(settings), {
+    const autoEngine = pickTextureUvEngine(enabledFromSettings(settings), {
       openlux: Boolean(keys.openlux),
       kie: Boolean(keys.kie),
       fal: Boolean(keys.fal),
     });
+    const uvEngine = input.engine === "muse"
+      ? { model: MODEL_MUSE as typeof autoEngine.model, thinkingLevel: undefined as typeof autoEngine.thinkingLevel }
+      : input.engine === "nb3"
+        ? { model: MODEL_NB3 as typeof autoEngine.model, thinkingLevel: "medium" as const }
+        : autoEngine;
     let lastGateway: GatewayId = settings.defaultGateway;
 
     try {

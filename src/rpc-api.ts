@@ -8,14 +8,18 @@ export type RpcApi<Contract extends PluginRpcContract> = {
 
 function stripUndefined(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(stripUndefined);
+    return value.filter((item) => item !== undefined).map(stripUndefined);
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
   }
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== undefined) {
-        out[k] = stripUndefined(v);
-      }
+      if (v === undefined) continue;
+      const cleaned = stripUndefined(v);
+      if (cleaned === undefined) continue;
+      out[k] = cleaned;
     }
     return out;
   }

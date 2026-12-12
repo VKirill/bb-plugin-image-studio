@@ -61,6 +61,13 @@ export type ProviderJob = {
 
 type JsonObject = Record<string, unknown>;
 
+function safeIntSeed(raw: unknown): number | undefined {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  const t = Math.trunc(n);
+  return Number.isSafeInteger(t) ? t : undefined;
+}
+
 export function detectImageMime(bytes: Uint8Array, fallback = "image/png"): string {
   if (
     bytes.length >= 8 &&
@@ -308,6 +315,16 @@ export async function openluxGenerate(
   if (job.task === "upscale") {
     throw new Error(
       'OpenLux Discounted-Banana-1 returns 503 on task "UPSCALE". Route upscale to kie.ai (nano-banana-3-upscale).',
+    );
+  }
+  if (job.task === "layer_decomposition") {
+    throw new Error(
+      'OpenLux does not support task "layer_decomposition". Route layer decomposition to kie.ai or fal.ai.',
+    );
+  }
+  if (job.task === "segment") {
+    throw new Error(
+      'OpenLux does not support task "segment". Route segmentation to kie.ai or fal.ai.',
     );
   }
   if (job.maskDataUri && job.referenceDataUris.length === 0) {
@@ -645,6 +662,9 @@ export async function kieGenerate(
       'kie.ai does not support task "svg_layering". Route SVG layering to OpenLux or fal.ai.',
     );
   }
+  if (job.task && kieModel !== "nano-banana-3") {
+    throw new Error(`kie.ai task "${job.task}" is only supported on nano-banana-3.`);
+  }
   if (job.maskDataUri && job.background === "transparent") {
     throw new Error(
       'kie.ai does not support combining maskDataUri (mask_url) with background="transparent". Use OpenLux or an opaque/auto background.',
@@ -664,6 +684,9 @@ export async function kieGenerate(
   const nb3Upscale = effectiveModel === "nano-banana-3-upscale";
   const nb3Layers = effectiveModel === "nano-banana-3-layer-decomposition";
   const nb3Segment = effectiveModel === "nano-banana-3-segment";
+  if (job.maskDataUri && !nb3) {
+    throw new Error("kie.ai maskDataUri (mask_url) is only supported on nano-banana-3.");
+  }
 
   const input: Record<string, unknown> = {};
   if (!nb3Upscale || job.prompt.trim().length > 0) input.prompt = job.prompt;
@@ -766,18 +789,19 @@ export async function kieGenerate(
       }
       const url = urls[0];
       if (!url) throw new Error("kie.ai finished without an image URL");
-      const reported = (() => {
+      const reportedRaw = (() => {
         try {
-          return Number((JSON.parse(String(data.resultJson || "{}")) as { seed?: unknown }).seed);
+          return (JSON.parse(String(data.resultJson || "{}")) as { seed?: unknown }).seed;
         } catch {
-          return Number.NaN;
+          return undefined;
         }
       })();
+      const reported = safeIntSeed(reportedRaw);
       const extraImages = urls.slice(1).map((u) => ({ url: u, mimeType: mimeFromUrl(u, "image/png") }));
       return {
         url,
         mimeType: mimeFromUrl(url, "image/png"),
-        seed: Number.isFinite(reported) ? reported : job.seed,
+        seed: reported ?? job.seed,
         ...(extraImages.length > 0 ? { extraImages } : {}),
       };
     }
@@ -838,6 +862,11 @@ export async function falGenerate(
   pollMs = 180_000,
   retry?: RetryOptions,
 ): Promise<GeneratedImage> {
+  if (job.task === "upscale") {
+    throw new Error(
+      'fal.ai does not support task "upscale". Route upscale to kie.ai (nano-banana-3-upscale).',
+    );
+  }
   let effectiveEndpoint = endpoint;
   if (endpoint === "google/nano-banana-3" && job.task) {
     if (job.task === "svg_layering") effectiveEndpoint = "google/nano-banana-3/svg-layering";
@@ -973,14 +1002,11 @@ export async function falGenerate(
     }));
   const svgContent = typeof nested.svg === "string" ? nested.svg : undefined;
   const rawSeed = nested.seed ?? resultBody.seed;
-  const falSeed =
-    typeof rawSeed === "number" || (typeof rawSeed === "string" && rawSeed.trim() !== "")
-      ? Number(rawSeed)
-      : Number.NaN;
+  const falSeed = safeIntSeed(rawSeed);
   return {
     url,
     mimeType: typeof image.content_type === "string" ? image.content_type : mimeFromUrl(url, "image/png"),
-    seed: Number.isFinite(falSeed) ? falSeed : job.seed,
+    seed: falSeed ?? job.seed,
     ...(extraImages.length > 0 ? { extraImages } : {}),
     ...(svgContent !== undefined ? { svgContent } : {}),
   };

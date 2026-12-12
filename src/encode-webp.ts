@@ -82,6 +82,62 @@ function pngSize(bytes: Buffer): { width: number; height: number } | null {
   return { width, height };
 }
 
+function jpegSize(bytes: Buffer): { width: number; height: number } | null {
+  if (sniffImageMime(bytes) !== "image/jpeg" || bytes.length < 4) return null;
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    // Skip padding 0xFF bytes.
+    while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+    if (offset >= bytes.length) return null;
+    const marker = bytes[offset]!;
+    offset++;
+    // Standalone markers: SOI/D8 already consumed, EOI/D9, RST0-7, TEM/01.
+    if (marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue;
+    if (offset + 2 > bytes.length) return null;
+    const length = bytes.readUInt16BE(offset);
+    if (length < 2) return null;
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      if (offset + 7 > bytes.length) return null;
+      const height = bytes.readUInt16BE(offset + 3);
+      const width = bytes.readUInt16BE(offset + 5);
+      if (!width || !height) return null;
+      return { width, height };
+    }
+    offset += length;
+  }
+  return null;
+}
+
+function webpSize(bytes: Buffer): { width: number; height: number } | null {
+  if (sniffImageMime(bytes) !== "image/webp" || bytes.length < 30) return null;
+  const chunk = bytes.toString("ascii", 12, 16);
+  if (chunk === "VP8 ") {
+    if (bytes.length < 30) return null;
+    const width = bytes.readUInt16LE(26) & 0x3fff;
+    const height = bytes.readUInt16LE(28) & 0x3fff;
+    if (!width || !height) return null;
+    return { width, height };
+  }
+  if (chunk === "VP8L") {
+    if (bytes.length < 25) return null;
+    if (bytes[20] !== 0x2f) return null;
+    const bits = bytes.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >> 14) & 0x3fff) + 1;
+    if (!width || !height) return null;
+    return { width, height };
+  }
+  if (chunk === "VP8X") {
+    if (bytes.length < 30) return null;
+    const width = (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16)) + 1;
+    const height = (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16)) + 1;
+    if (!width || !height) return null;
+    return { width, height };
+  }
+  return null;
+}
+
 export async function encodeWebp(
   bytes: Buffer,
   options: { maxEdge: number; quality: number },
@@ -114,8 +170,8 @@ export async function imageSize(bytes: Buffer): Promise<{ width: number; height:
       const meta = await sharp(bytes).metadata();
       if (meta.width && meta.height) return { width: meta.width, height: meta.height };
     } catch {
-      // Fall through to PNG header parse.
+      // Fall through to pure-TS header parse.
     }
   }
-  return pngSize(bytes);
+  return pngSize(bytes) ?? jpegSize(bytes) ?? webpSize(bytes);
 }

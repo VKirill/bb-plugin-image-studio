@@ -252,6 +252,7 @@ export function WebPanel({
           transparent: true,
           thinkingLevel: "high",
           svgLayering: true,
+          aspectRatio: mode === "mobile" ? "9:16" : mode === "page" ? "3:2" : mode === "og" || mode === "hero" || mode === "cover" ? "16:9" : "1:1",
         })
         .then((result) => {
           if (result.svgContent) {

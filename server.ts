@@ -160,6 +160,7 @@ export const rpcContract = defineRpcContract({
         pbr: z.boolean().optional(),
         sliceCount: z.number().int().min(8).max(64).optional(),
         voxelSize: z.number().int().min(16).max(256).optional(),
+        engine: z.enum(["nb3", "muse"]).optional(),
       })
       .superRefine((input, ctx) => {
         if (input.mode === "texture-uv" && !input.model?.trim()) {

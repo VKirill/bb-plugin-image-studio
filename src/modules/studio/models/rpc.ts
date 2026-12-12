@@ -24,6 +24,7 @@ export const studioRunInputSchema = z.object({
   frames: z.number().int().min(2).max(16).optional(),
   layout: z.enum(["row", "grid"]).optional(),
   sliceCount: z.number().int().min(8).max(64).optional(),
+  voxelSize: z.number().int().min(16).max(256).optional(),
   pbrMaps: z.array(z.enum(["normal", "depth", "roughness"])).optional(),
 });
 export type StudioRunInput = z.infer<typeof studioRunInputSchema>;

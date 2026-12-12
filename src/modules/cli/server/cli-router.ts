@@ -153,16 +153,34 @@ export const CLI_VALUE_FLAGS = new Set<string>(
 export function flag(argv: readonly string[], name: string): string | undefined {
   const index = argv.indexOf(name);
   if (index === -1) return undefined;
-  return argv[index + 1];
+  const next = argv[index + 1];
+  if (next === undefined || next.startsWith("--")) return undefined;
+  return next;
 }
 
 export function flags(argv: readonly string[], name: string): string[] {
   const out: string[] = [];
   argv.forEach((token, index) => {
     const value = argv[index + 1];
-    if (token === name && value) out.push(value);
+    if (token === name && value && !value.startsWith("--")) out.push(value);
   });
   return out;
+}
+
+/** Parses a bounded integer CLI flag, returning a clean usage error on invalid input. */
+export function parseIntFlag(
+  argv: readonly string[],
+  name: string,
+  min: number,
+  max: number,
+): { value?: number; error?: string } {
+  const raw = flag(argv, name);
+  if (raw === undefined) return {};
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    return { error: `${name} takes a whole number from ${min} to ${max} (got "${raw}").` };
+  }
+  return { value: num };
 }
 
 /**
@@ -864,14 +882,18 @@ export function createCliRouter(deps: CliRouterDeps) {
           return !run.blueprint ? { exitCode: 1, stderr: text || "Nothing was generated." } : reply(run, text);
         }
         if (parsed.mode === "sprite-stack") {
+          const slicesParsed = parseIntFlag(argv, "--slices", 8, 64);
+          if (slicesParsed.error) return { exitCode: 1, stderr: slicesParsed.error };
+          const sizeParsed = parseIntFlag(argv, "--size", 16, 256);
+          if (sizeParsed.error) return { exitCode: 1, stderr: sizeParsed.error };
           const run = await modelRunner.runModelSpriteStack({
             projectId,
             styleId,
             prompt: parsed.prompt,
             subject: parsed.subject,
             images: parsed.images,
-            sliceCount: flag(argv, "--slices") ? Number(flag(argv, "--slices")) : undefined,
-            voxelSize: flag(argv, "--size") ? Number(flag(argv, "--size")) : undefined,
+            sliceCount: slicesParsed.value,
+            voxelSize: sizeParsed.value,
             cwd,
             hostId,
             originLabel: folderProject.projectName,
@@ -1260,7 +1282,11 @@ export function createCliRouter(deps: CliRouterDeps) {
           const imgs = flags(argv, "--image");
           if (!imgs[0]) return { exitCode: 1, stderr: "upscale requires --image <path|gallery id>." };
           const [sourceDataUri] = await deps.sourceDataUris([imgs[0]], ctx.projectId ?? null, cwd, hostId);
-          const target = (flag(argv, "--resolution")?.toUpperCase() ?? "2K") as "2K" | "4K" | "8K";
+          const rawTarget = (flag(argv, "--resolution")?.toUpperCase() ?? "2K");
+          if (rawTarget !== "2K" && rawTarget !== "4K" && rawTarget !== "8K") {
+            return { exitCode: 1, stderr: `--resolution takes one of 2K, 4K, 8K for upscale (got "${rawTarget}").` };
+          }
+          const target = rawTarget as "2K" | "4K" | "8K";
           const out = await deps.trackJob(() =>
             studioService.studioUpscale({
               projectId: ctx.projectId ?? undefined,
@@ -1295,6 +1321,14 @@ export function createCliRouter(deps: CliRouterDeps) {
           const gw = gwRaw === "openlux" || gwRaw === "kie" || gwRaw === "fal" ? gwRaw : undefined;
           const resRaw = flag(argv, "--resolution")?.toUpperCase();
           const res = resRaw === "1K" || resRaw === "2K" || resRaw === "4K" || resRaw === "8K" ? resRaw : undefined;
+          const layersParsed = parseIntFlag(argv, "--layers", 3, 6);
+          if (layersParsed.error) return { exitCode: 1, stderr: layersParsed.error };
+          const framesParsed = parseIntFlag(argv, "--frames", 2, 16);
+          if (framesParsed.error) return { exitCode: 1, stderr: framesParsed.error };
+          const slicesParsed = parseIntFlag(argv, "--slices", 8, 64);
+          if (slicesParsed.error) return { exitCode: 1, stderr: slicesParsed.error };
+          const sizeParsed = parseIntFlag(argv, "--size", 16, 256);
+          if (sizeParsed.error) return { exitCode: 1, stderr: sizeParsed.error };
           const out = await deps.trackJob(() =>
             studioService.studioRun({
               mode: mappedStudioMode,
@@ -1310,13 +1344,14 @@ export function createCliRouter(deps: CliRouterDeps) {
               thinkingLevel: thinkingFlag ?? "medium",
               sourceDataUris: sourceUris.length > 0 ? sourceUris : undefined,
               maskDataUri: maskUris[0],
-              layerCount: layersFlag ? Number(layersFlag) : undefined,
+              layerCount: layersParsed.value,
               svgLayering: svgFlag || studioModeFlag === "svg",
               viewpoint: flag(argv, "--viewpoint") as "platformer" | "isometric" | "top-down" | undefined,
               action: flag(argv, "--action"),
-              frames: flag(argv, "--frames") ? Number(flag(argv, "--frames")) : undefined,
+              frames: framesParsed.value,
               layout: flag(argv, "--layout") as "row" | "grid" | undefined,
-              sliceCount: flag(argv, "--slices") ? Number(flag(argv, "--slices")) : undefined,
+              sliceCount: slicesParsed.value,
+              voxelSize: sizeParsed.value,
             }),
           );
           return reply(out, `Saved ${out.mode} output via ${out.model} on ${out.gateway}\n${out.path}`);

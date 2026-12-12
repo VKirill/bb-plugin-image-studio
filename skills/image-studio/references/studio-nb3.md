@@ -61,13 +61,15 @@ Verified: with `background: "TRANSPARENT"`, iterative edits preserve die-cut out
 
 ## 3. Studio Mode Recipes (All Empirically Verified)
 
+Canonical RPC `studio_run` modes are `chat-layers`, `sprites-2d`, `sprite-stack`, `pbr-decals`. CLI shorthands map as: `layers` → `chat-layers`, `sprites` → `sprites-2d`, `stack` → `sprite-stack`, `pbr` → `pbr-decals` (`svg` CLI also maps to `chat-layers` with `svgLayering: true`).
+
 ### A. Native Transparent Cutouts (`transparent: true`)
 
 - Always pass `background: "TRANSPARENT"` (`output_format: "png"`).
 - **Ban floor/wall words** in the prompt — floors fight clean alpha edges.
 - Specify contact shadow only when desired (`soft semi-transparent contact shadow underneath`), else request `zero cast shadow, no floor plane`.
 
-### B. Layer Decomposition (`mode: "layers"`)
+### B. Layer Decomposition (`mode: "chat-layers"`, CLI: `layers`)
 
 - Name **every** layer explicitly; unnamed objects stay baked into the background.
 - Prompt formula:
@@ -80,7 +82,7 @@ Decompose the scene into [3..6] aligned, full-canvas independent layers:
 Constraints: exact 1:1 pixel alignment across all layers; identical camera, lighting, and perspective.
 ```
 
-### C. PBR Decals & Material Maps (`mode: "pbr"` — Verified `0.999` Silhouette IoU)
+### C. PBR Decals & Material Maps (`mode: "pbr-decals"`, CLI: `pbr` — Verified `0.999` Silhouette IoU)
 
 Always generate in **two waves** (never ask for 4 tiny quadrants in one image — you lose 75% resolution):
 
@@ -112,7 +114,7 @@ Generate a pixel-aligned grayscale PBR roughness map from Image 1. Darker grays 
 Constraints: preserve the exact 1:1 pixel silhouette and alignment of Image 1 with zero shift or scaling.
 ```
 
-### D. 2D Sprite Animation Strip (`mode: "sprites"` — Verified `1344×756` RGBA)
+### D. 2D Sprite Animation Strip (`mode: "sprites-2d"`, CLI: `sprites` — Verified `1344×756` RGBA)
 
 - Pass `aspectRatio: "16:9"` (for 4–6 frames in 1 row) or `"1:1"` (for 2×2 / 3×3 sheets) with `background: "TRANSPARENT"`.
 - Prompt formula:
@@ -123,7 +125,7 @@ Consistent character height, proportions, and ground baseline across all [N] fra
 Fully transparent RGBA background, wide empty margins between frames, no grid lines, no text, no ground floor.
 ```
 
-### E. Editable Vector Graphics (`mode: "svg"` — Verified `SVG_LAYERING`)
+### E. Editable Vector Graphics (`mode: "chat-layers" + `svgLayering`, CLI: `svg` — Verified `SVG_LAYERING`)
 
 - Pass `imageConfig.task: "SVG_LAYERING"` (OpenLux) or `google/nano-banana-3/svg-layering` (fal).
 - **Critical distinction (empirically verified):**

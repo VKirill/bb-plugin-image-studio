@@ -157,17 +157,63 @@ function extForMime(mimeType: string): string {
   return "png";
 }
 
+function isBlockedHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (host === "127.0.0.1" || host === "0.0.0.0" || host === "::1" || host === "[::1]") return true;
+  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return true;
+  if (host.startsWith("169.254.")) return true;
+  if (host === "2130706433" || host === "0x7f000001") return true;
+  return false;
+}
+
+async function safeFetchImageBytes(url: string, fetchImpl: typeof fetch = fetch): Promise<Buffer> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`Only https: image URLs can be downloaded (got "${url.slice(0, 64)}").`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Only https: image URLs can be downloaded (got "${parsed.protocol}").`);
+  }
+  if (isBlockedHost(parsed.hostname)) {
+    throw new Error(`Refusing to download image from blocked host "${parsed.hostname}".`);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  try {
+    const response = await fetchImpl(url, { signal: ctrl.signal });
+    if (!response.ok) {
+      throw new Error(`Could not download image (${response.status})`);
+    }
+    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (contentType && contentType !== "application/octet-stream" && !contentType.startsWith("image/")) {
+      throw new Error(`Refusing to download non-image content-type "${contentType}".`);
+    }
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length > 25 * 1024 * 1024) {
+      throw new Error("Downloaded image exceeds 25 MB limit.");
+    }
+    return buf;
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") {
+      throw new Error("Image download timed out after 20s.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function materializeImage(url: string, fallbackMime = "image/png"): Promise<MaterializedImage> {
   let bytes: Buffer;
   const dataMatch = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(url.trim());
   if (dataMatch) {
     bytes = Buffer.from(dataMatch[2]!.replace(/\s+/g, ""), "base64");
   } else {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Could not download generated image (${response.status})`);
-    }
-    bytes = Buffer.from(await response.arrayBuffer());
+    bytes = await safeFetchImageBytes(url);
   }
   const mimeType = detectImageMime(bytes, fallbackMime);
   const dataUri = `data:${mimeType};base64,${bytes.toString("base64")}`;
@@ -242,7 +288,13 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     const sourceUris = input.sourceDataUris ?? [];
 
     if (input.mode === "chat-layers") {
-      const layerNames = input.layerCount ? buildLayerNames(input.layerCount, input.layerNames) : undefined;
+      const hasLayerRequest = Boolean((input.layerNames?.length ?? 0) > 0 || input.layerCount);
+      const layerNames = hasLayerRequest
+        ? buildLayerNames(input.layerCount ?? input.layerNames!.length, input.layerNames)
+        : undefined;
+      if (layerNames && requestedModel !== "nano-banana-3") {
+        throw new Error('Layer decomposition requires model "nano-banana-3".');
+      }
       const useHardMask = Boolean(input.maskDataUri) && !input.circleExtract;
       const spec = buildChatLayersSpec({
         prompt: input.prompt,
@@ -280,29 +332,83 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
           effectiveGateway = "openlux";
         }
       }
+      if (layerNames && sourceUris.length > 0 && (effectiveGateway === "openlux" || !effectiveGateway)) {
+        if (await deps.hasKey("kie")) effectiveGateway = "kie";
+        else if (await deps.hasKey("fal")) effectiveGateway = "fal";
+        else {
+          throw new Error("Layer decomposition is not supported on OpenLux; configure a kie.ai or fal.ai key.");
+        }
+      }
 
       const willRouteToKie =
         effectiveGateway === "kie" ||
         (!effectiveGateway && !(await deps.hasKey("openlux")) && (await deps.hasKey("kie")));
       const background: ProviderJob["background"] =
         input.maskDataUri && willRouteToKie ? "auto" : spec.transparent ? "transparent" : "auto";
+      const chatWarnings: string[] = [];
 
-      const called = await deps.callProvider({
-        model: requestedModel,
-        gateway: effectiveGateway,
-        job: {
-          prompt: spec.prompt,
-          aspectRatio: input.aspectRatio,
-          resolution: input.resolution ?? (spec.exactSize ? undefined : "2K"),
-          exactSize: spec.exactSize,
-          background,
-          thinkingLevel: spec.thinkingLevel,
-          referenceDataUris: sourceUris,
-          maskDataUri: useHardMask ? input.maskDataUri : undefined,
-          task,
-          numLayers: layerNames?.length,
-        },
-      });
+      let called: Awaited<ReturnType<StudioServiceDeps["callProvider"]>>;
+      if (layerNames && sourceUris.length === 0 && !input.svgLayering) {
+        const baseCalled = await deps.callProvider({
+          model: requestedModel,
+          gateway: effectiveGateway,
+          job: {
+            prompt: spec.prompt,
+            aspectRatio: input.aspectRatio,
+            resolution: input.resolution ?? (spec.exactSize ? undefined : "2K"),
+            exactSize: spec.exactSize,
+            background,
+            thinkingLevel: spec.thinkingLevel,
+            referenceDataUris: sourceUris,
+            maskDataUri: useHardMask ? input.maskDataUri : undefined,
+            task: undefined,
+            numLayers: undefined,
+          },
+        });
+        const basePrimary = await materializeImage(baseCalled.image.url, baseCalled.image.mimeType);
+        const decompGateway: GatewayId | undefined = (await deps.hasKey("kie"))
+          ? "kie"
+          : (await deps.hasKey("fal"))
+            ? "fal"
+            : undefined;
+        if (!decompGateway) {
+          chatWarnings.push("Layer decomposition requires a kie.ai or fal.ai key; returned single base image.");
+          called = baseCalled;
+        } else {
+          called = await deps.callProvider({
+            model: requestedModel,
+            gateway: decompGateway,
+            job: {
+              prompt: spec.prompt,
+              aspectRatio: input.aspectRatio,
+              resolution: input.resolution ?? (spec.exactSize ? undefined : "2K"),
+              exactSize: spec.exactSize,
+              background,
+              thinkingLevel: spec.thinkingLevel,
+              referenceDataUris: [basePrimary.dataUri],
+              task: "layer_decomposition",
+              numLayers: layerNames.length,
+            },
+          });
+        }
+      } else {
+        called = await deps.callProvider({
+          model: requestedModel,
+          gateway: effectiveGateway,
+          job: {
+            prompt: spec.prompt,
+            aspectRatio: input.aspectRatio,
+            resolution: input.resolution ?? (spec.exactSize ? undefined : "2K"),
+            exactSize: spec.exactSize,
+            background,
+            thinkingLevel: spec.thinkingLevel,
+            referenceDataUris: sourceUris,
+            maskDataUri: useHardMask ? input.maskDataUri : undefined,
+            task,
+            numLayers: layerNames?.length,
+          },
+        });
+      }
 
       const primary = await materializeImage(called.image.url, called.image.mimeType);
       const primaryExt = extForMime(primary.mimeType);
@@ -379,6 +485,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
         ...(layers ? { layers } : {}),
         ...(svgContent !== undefined ? { svgContent } : {}),
         ...(svgPath !== undefined ? { svgPath } : {}),
+        ...(chatWarnings.length > 0 ? { warnings: chatWarnings } : {}),
       });
     }
 
@@ -413,6 +520,11 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
       const sheet = rawSheet.mimeType === "image/png" ? rawSheet : await ensurePng(rawSheet);
       const sheetPath = await deps.writeAsset(join(studioDir, "sheet.png"), sheet.bytes, writeCtx);
       const components = sliceAlphaComponents(sheetRgba, { threshold: 8, minPixels: 32 });
+      const targetFrames = spec.frames;
+      const spriteWarnings: string[] = [];
+      if (components.length === 0 || components.length !== targetFrames) {
+        spriteWarnings.push(`Detected ${components.length} frame(s) but requested ${targetFrames}; check sheet margins and alpha separation.`);
+      }
       const padWidth = Math.max(2, String(Math.max(0, components.length - 1)).length);
 
       const layers: StudioLayerItem[] = [];
@@ -479,6 +591,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
         layers,
         atlasJson,
         atlasPath,
+        ...(spriteWarnings.length > 0 ? { warnings: spriteWarnings } : {}),
       });
     }
 
@@ -486,6 +599,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
       const spec = buildSpriteStackSpec({
         objectPrompt: input.prompt,
         sliceCount: input.sliceCount ?? 24,
+        voxelSize: input.voxelSize ?? 64,
         thinkingLevel: input.thinkingLevel,
       });
 
@@ -838,7 +952,7 @@ export function isMuseFallbackError(error: unknown): boolean {
   const status = Number((error as { status?: unknown } | null)?.status);
   if (Number.isFinite(status) && (status >= 500 || MUSE_FALLBACK_STATUSES.has(status))) return true;
   const text = formatUnknownError(error);
-  return /\b(?:400|404|405|415|422|429|5\d\d)\b|timed out|timeout|ECONNRESET|fetch failed|upstream/i.test(text);
+  return /\b(?:400|404|405|415|422|429|5\d\d)\b|timed out|timeout|ECONNRESET|fetch failed|upstream|network/i.test(text);
 }
 
 export type GenerationRenderInput = AssetGenerateRequest & {
@@ -928,7 +1042,7 @@ export function createGenerationEngine(deps: GenerationEngineDeps) {
         if (sized.width && sized.height) changed = true;
         next.push(sized);
       }
-      if (changed) await bb.storage.kv.set(generationsKey(projectId), next);
+      if (changed) await bb.storage.kv.set(generationsKey(projectId), fitGallery(next));
     });
   }
 
@@ -1032,9 +1146,11 @@ export function createGenerationEngine(deps: GenerationEngineDeps) {
       if (item) {
         bytes = await readFile(generationPath(item.projectId, item.filename));
       } else if (/^https?:\/\//i.test(ref)) {
-        const response = await fetch(ref);
-        if (!response.ok) throw new Error(`Could not download the source image ${ref} (${response.status})`);
-        bytes = Buffer.from(await response.arrayBuffer());
+        try {
+          bytes = await safeFetchImageBytes(ref);
+        } catch (error) {
+          throw new Error(`Could not download the source image ${ref} (${formatUnknownError(error)})`);
+        }
       } else {
         const path = isHostPathAbsolute(ref) || !cwd ? ref : hostPath(cwd, ref);
         try {
@@ -1052,9 +1168,7 @@ export function createGenerationEngine(deps: GenerationEngineDeps) {
   async function downloadImageBytes(url: string): Promise<Buffer> {
     const dataMatch = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(url.trim());
     if (dataMatch) return Buffer.from(dataMatch[2]!.replace(/\s+/g, ""), "base64");
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not download the generated image (${response.status})`);
-    return Buffer.from(await response.arrayBuffer());
+    return safeFetchImageBytes(url);
   }
 
   async function dispatchProvider(input: {
@@ -1216,13 +1330,15 @@ export function createGenerationEngine(deps: GenerationEngineDeps) {
     const { original, display, thumb, size, settings } = rendered;
     const id = randomUUID().slice(0, 8);
     const keepPngOriginal = input.background === "transparent" && sniffImageMime(original) === "image/png";
-    const filename = keepPngOriginal ? `${id}.png` : `${id}.webp`;
+    const displayMime = sniffImageMime(display);
+    const displayExt = displayMime === "image/png" ? "png" : displayMime === "image/jpeg" ? "jpg" : "webp";
+    const filename = keepPngOriginal ? `${id}.png` : `${id}.${displayExt}`;
     const projectId = input.projectId ?? "unscoped";
 
     await mkdir(join(rootDir, "generations", projectId), { recursive: true });
     if (keepPngOriginal) {
       await atomicWrite(generationPath(projectId, filename), original);
-      await atomicWrite(generationPath(projectId, `${id}.webp`), display);
+      await atomicWrite(generationPath(projectId, `${id}.${displayExt}`), display);
     } else {
       await atomicWrite(generationPath(projectId, filename), display);
     }

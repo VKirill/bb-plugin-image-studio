@@ -83,11 +83,18 @@ export function resize(image: Rgba, width: number, height: number): Rgba {
 }
 
 export function crop(image: Rgba, x0: number, y0: number, width: number, height: number): Rgba {
-  const out = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    out.set(image.data.subarray(((y0 + y) * image.width + x0) * 4, ((y0 + y) * image.width + x0 + width) * 4), y * width * 4);
+  const ix0 = Math.max(0, Math.floor(x0));
+  const iy0 = Math.max(0, Math.floor(y0));
+  const w = Math.min(Math.floor(width), image.width - ix0);
+  const h = Math.min(Math.floor(height), image.height - iy0);
+  if (w <= 0 || h <= 0) {
+    throw new Error(`crop: resulting size must be positive (got ${w}x${h} from ${width}x${height} at ${x0},${y0} in ${image.width}x${image.height})`);
   }
-  return { data: out, width, height };
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    out.set(image.data.subarray(((iy0 + y) * image.width + ix0) * 4, ((iy0 + y) * image.width + ix0 + w) * 4), y * w * 4);
+  }
+  return { data: out, width: w, height: h };
 }
 
 /** Centre crop to the target's shape, then resample: a thumbnail is exactly 1920×1080 whatever Muse returned. */
@@ -175,10 +182,14 @@ export function mountOnColor(image: Rgba, size: number, inner: number, fill: rea
  * show the middle twice). `axes` "x" loops only horizontally (a skybox strip). The picture loses `band` of each axis.
  */
 export function seamless(image: Rgba, axes: "xy" | "x" = "xy", band = 0.08): Rgba {
+  const bx = Math.max(1, Math.round(image.width * band));
+  const by = Math.max(1, Math.round(image.height * band));
+  if (image.width - bx < 1 || image.height - by < 1) return image;
   const loopX = (img: Rgba): Rgba => {
     const { data, width, height } = img;
     const b = Math.max(1, Math.round(width * band));
     const w = width - b;
+    if (w < 1) return img;
     const out = new Uint8Array(w * height * 4);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < w; x++) {
