@@ -100,6 +100,39 @@ Exact matching proportions across all four views, strict orthographic projection
 
 Drives one prop from concept → blueprint → Blender mesh → `texture-uv` (+ PBR) → engine export (`GLB` / `FBX`, Roblox `fbxScale: 0.01`) with a tracked `item.json` manifest.
 
+### E. End-to-End 3D Weapon / Hero Prop Workflow (Nano Banana 3 + Blender MCP + 2K PBR UV)
+
+Empirically verified sequence for building an intricate 3D weapon or hero prop (e.g., Viking battle axe with hanging charms/accessories) from zero to packed `.blend` + `.glb`:
+
+| Step | Tool / Command | Why This Order |
+| --- | --- | --- |
+| **1. Concept Art (RGBA)** | `bb image-studio gen "<prompt>" --mode chat-layers --transparent --aspect 1:1 --resolution 1K --thinking medium` | Locks silhouette, ornament style, materials, and hanging parts. Request **straight-on orthographic side profile**, blade/tip right, generous empty margins, flat diffuse light, zero floor/hands/shadows. |
+| **2. 4-View Orthographic Blueprint** | `bb image-studio gen "<prompt>" --mode chat-layers --image <concept.png> --aspect 16:9 --resolution 2K --thinking high` | Generates aligned **`SIDE L \| SIDE R \| FRONT \| BACK`** views with horizontal dashed alignment lines — reveals wedge taper (`FRONT`), back seam (`BACK`), reverse engraving (`SIDE R`), and charm drape offset before modeling. |
+| **3. Interactive 3D Modeling (Blender MCP)** | Connect to live Blender via **`mcp-for-blender`** (`127.0.0.1:9876`); visually inspect 3 angles (`side`, `front`, `3/4`) and iterate | Never model blind. Start clean with `bpy.ops.wm.read_homefile(use_empty=True)` (never `read_factory_settings`, which disables the MCP addon). In Blender 5.x MCP timer callbacks use `bmesh` + `bpy.data` directly (avoid `bpy.context.active_object` / `bpy.context.screen` / `export_scene.gltf`). Assign distinct **semantic material slots** with realistic base colors (`blade_iron`, `collar_bronze`, `haft_wood`, `grip_leather`, `charm_*`) before joining. **UV pro-tip:** delete or trim hidden interior shaft faces covered by collars/grips so Cycles does not bake dark AO inside overlaps and small hero islands get ~40% more texel density. |
+| **4. UV Unwrap & Color Guide** | `Blender --background --python blender/texture_uv.py -- prepare <model.blend> <uv_dir> --size 2048` | Packs clean non-overlapping UV islands and bakes `guide.png` (2048×2048), `mask.png`, `parts.json` (hex → material table), and `model.blend`. |
+| **5. Two-Wave NB3 `2K` PBR Maps** | **Wave 1 (Albedo):** `--mode chat-layers --image guide.png --image concept.png --aspect 1:1 --resolution 2K --thinking medium`<br>**Wave 2 (Normal + Roughness in parallel):** `--image color.png --aspect 1:1 --resolution 2K --thinking medium` | Wave 1 maps every `#HEX` from `parts.json` to its material in `concept.png` with strict pure `#000000` background lock (~45s, pixel-locked 1:1). Wave 2 derives OpenGL Y+ `normal.png` (`#8080FF` flat, engraved runes/braids/seams in RGB) and monochrome `roughness.png` (dark = polished metal/bone, mid = iron/leather, bright = matte wood/cords/patina) directly from `color.png`. |
+| **6. Apply PBR & Export `.glb`** | `Blender --background --python blender/texture_uv.py -- apply <uv_dir> color.png preview.png --normal normal.png --roughness roughness.png` (pass `<uv_dir>` folder, not `model.blend`) | Wires `Base Color` (sRGB), `Normal` (`Non-Color` → `ShaderNodeNormalMap`), and `Roughness` (`Non-Color`) into `Principled BSDF`, packs all maps into `model.blend`, and renders 4-view `preview.png`. Export final `.glb` via headless `bpy.ops.export_scene.gltf(..., export_format='GLB')` for Godot / Roblox / Unity / Unreal. |
+
+#### Verified Prompt Templates for Steps 2 & 5
+
+```text
+# Step 2 — 4-View Orthographic Blueprint (pass Concept Art as Image 1, 16:9 2K HIGH)
+Technical 4-view orthographic weapon modeling blueprint sheet based strictly on Image 1, laid out horizontally in 4 equal columns on a clean neutral light gray background (#E8EAEF) with thin horizontal dashed alignment guide lines across all four views:
+Column 1: LEFT SIDE orthographic view; Column 2: RIGHT SIDE orthographic view; Column 3: FRONT orthographic view (showing blade wedge thickness and hanging charms); Column 4: BACK orthographic view (showing spine/socket seam).
+Strict orthographic projection with zero perspective distortion, exact matching heights and proportions across all four views, crisp clean studio lighting, no floor shadows, no extra props.
+
+# Step 5 Wave 1 — UV Albedo (pass guide.png as Image 1, concept.png as Image 2, 1:1 2K MEDIUM)
+Image 1 is the LAYOUT: a 3D model UV texture atlas laid flat on a pure black (#000000) background.
+Each colored island is a surface piece of [weapon]: [paste exact #HEX = material description from parts.json].
+Image 2 is the DESIGN REFERENCE showing the exact hand-painted stylized PBR materials and ornaments.
+Task: repaint Image 1 as a cohesive flat evenly lit diffuse albedo UV texture matching Image 2 (zero directional lighting or baked shadows).
+Constraints: keep EVERY UV island — including the smallest islands — in its exact original pixel position, shape, outline, and material zone; keep the pure black (#000000) background completely untouched; no outlines, frames, text, or perspective.
+
+# Step 5 Wave 2 — Normal & Roughness (pass color.png as Image 1, 1:1 2K MEDIUM, run in parallel)
+Normal: Generate a pixel-aligned OpenGL tangent-space RGB surface normal map from Image 1. Flat facing surfaces must be neutral lavender-blue (#8080FF); engraved runes, knotwork, braids, wood grain, and leather seams encode X in red and Y+ up in green. Strip all diffuse color; keep pure black (#000000) background untouched; preserve exact 1:1 pixel alignment with zero shift.
+Roughness: Generate a pixel-aligned grayscale PBR roughness map from Image 1. Darker grays (#353535-#555555) for polished steel edges and bone; mid grays (#707070-#909090) for hammered iron and oiled leather; brighter grays (#B0B0B0-#D8D8D8) for matte wood, cords, and recessed patina. Pure monochrome grayscale only; keep pure black (#000000) background untouched; exact 1:1 pixel alignment.
+```
+
 ---
 
 ## 5. Appendix: Roblox Platform Pack — `image_studio_assets` (`domain: "roblox"`)
