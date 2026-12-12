@@ -59,6 +59,10 @@ const SPRITE_ACTION_LABEL: Record<(typeof SPRITE_ACTIONS)[number], I18nKey> = {
 };
 const SPRITE_FRAME_COUNTS = [4, 6, 8] as const;
 const STACK_SLICE_COUNTS = [16, 24, 32] as const;
+const STUDIO_QUICK_ASPECTS = ["auto", "1:1", "16:9", "9:16", "4:5", "3:4", "4:3"] as const;
+const STUDIO_EXTRA_ASPECTS = ["5:4", "3:2", "2:3", "21:9", "4:1", "1:4", "8:1", "1:8"] as const;
+const STUDIO_RESOLUTIONS = ["1K", "2K", "4K", "8K"] as const;
+type StudioResolution = (typeof STUDIO_RESOLUTIONS)[number];
 const BRUSH_SIZES = [
   { id: "sm", label: "S", px: 20 },
   { id: "md", label: "M", px: 44 },
@@ -293,6 +297,8 @@ export function StudioPanel({
   const [svgLayering, setSvgLayering] = useState(false);
   const [circleExtract, setCircleExtract] = useState(false);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>(defaultThinkingLevel);
+  const [aspectRatio, setAspectRatio] = useState<string>("auto");
+  const [resolution, setResolution] = useState<StudioResolution>("2K");
   const [exactSizeInput, setExactSizeInput] = useState("");
   const [baseImage, setBaseImage] = useState<StudioInitialImage | null>(initialImage);
   const [chatHistory, setChatHistory] = useState<ChatTurn[]>([]);
@@ -482,7 +488,18 @@ export function StudioPanel({
   };
 
   const exactSizeTrimmed = exactSizeInput.trim();
-  const exactSizeInvalid = exactSizeTrimmed !== "" && parseExactSize(exactSizeTrimmed) === null;
+  const hasExactSize = exactSizeTrimmed !== "";
+  const exactSizeInvalid = hasExactSize && parseExactSize(exactSizeTrimmed) === null;
+
+  const selectAspectRatio = (next: string) => {
+    setAspectRatio(next);
+    if (exactSizeInput !== "") setExactSizeInput("");
+  };
+
+  const selectResolution = (next: StudioResolution) => {
+    setResolution(next);
+    if (exactSizeInput !== "") setExactSizeInput("");
+  };
 
   const handleBaseUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -523,7 +540,12 @@ export function StudioPanel({
         gateway: defaultGateway,
         transparent: effectiveTransparent,
         thinkingLevel,
-        ...(exactSizeTrimmed !== "" ? { exactSize: exactSizeTrimmed } : {}),
+        ...(hasExactSize
+          ? { exactSize: exactSizeTrimmed }
+          : {
+              ...(aspectRatio !== "auto" ? { aspectRatio } : {}),
+              resolution,
+            }),
         ...(sourceUri ? { sourceDataUris: [sourceUri] } : {}),
         ...(maskDataUri ? { maskDataUri } : {}),
         ...(layerSplitEnabled ? { layerCount } : {}),
@@ -1282,7 +1304,73 @@ export function StudioPanel({
                 </div>
               ) : null}
 
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">{t("studioAspectRatio", {}, locale)}</span>
+                  {hasExactSize ? (
+                    <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                      {t("studioExactSizeOverrides", {}, locale)}
+                    </span>
+                  ) : null}
+                </div>
+                <div
+                  role="group"
+                  aria-label={t("studioAspectRatio", {}, locale)}
+                  className={`flex flex-wrap items-center gap-1 ${hasExactSize ? "opacity-55" : ""}`}
+                >
+                  {STUDIO_QUICK_ASPECTS.map((ratio) => {
+                    const active = !hasExactSize && aspectRatio === ratio;
+                    return (
+                      <Button
+                        key={ratio}
+                        type="button"
+                        size="sm"
+                        variant={active ? "secondary" : "outline"}
+                        className="h-7 px-2 text-xs tabular-nums"
+                        aria-pressed={active}
+                        onClick={() => selectAspectRatio(ratio)}
+                      >
+                        {ratio === "auto" ? t("studioAspectAuto", {}, locale) : ratio}
+                      </Button>
+                    );
+                  })}
+                  <select
+                    className={`${SELECT_CLASS} h-7 min-w-[4.5rem] px-1.5 text-xs`}
+                    aria-label={t("studioAspectMore", {}, locale)}
+                    value={
+                      !hasExactSize && (STUDIO_EXTRA_ASPECTS as readonly string[]).includes(aspectRatio)
+                        ? aspectRatio
+                        : ""
+                    }
+                    onChange={(event) => {
+                      if (event.target.value) selectAspectRatio(event.target.value);
+                    }}
+                  >
+                    <option value="">{t("studioAspectMore", {}, locale)}</option>
+                    {STUDIO_EXTRA_ASPECTS.map((ratio) => (
+                      <option key={ratio} value={ratio}>
+                        {ratio}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
+                <label className={`flex flex-col gap-1 ${hasExactSize ? "opacity-55" : ""}`}>
+                  <span className="text-[11px] text-muted-foreground">{t("studioResolution", {}, locale)}</span>
+                  <select
+                    className={SELECT_CLASS}
+                    value={resolution}
+                    onChange={(event) => selectResolution(event.target.value as StudioResolution)}
+                  >
+                    {STUDIO_RESOLUTIONS.map((res) => (
+                      <option key={res} value={res}>
+                        {res}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-[11px] text-muted-foreground">{t("studioThinking", {}, locale)}</span>
                   <select
@@ -1295,6 +1383,9 @@ export function StudioPanel({
                     <option value="high">{t("thinkingHigh", {}, locale)}</option>
                   </select>
                 </label>
+              </div>
+
+              <div className={layerSplitEnabled ? "grid grid-cols-2 gap-2" : "flex flex-col gap-1"}>
                 {layerSplitEnabled ? (
                   <label className="flex flex-col gap-1">
                     <span className="text-[11px] text-muted-foreground">{t("studioLayerCount", {}, locale)}</span>
@@ -1310,29 +1401,29 @@ export function StudioPanel({
                       ))}
                     </select>
                   </label>
-                ) : (
-                  <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-muted-foreground">{t("studioExactSize", {}, locale)}</span>
+                ) : null}
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] text-muted-foreground">{t("studioExactSize", {}, locale)}</span>
+                  <div className="relative flex items-center">
                     <Input
-                      className="h-8 text-xs"
+                      className="h-8 pr-7 text-xs"
                       value={exactSizeInput}
                       placeholder={t("studioExactSizePlaceholder", {}, locale)}
                       onChange={(event) => setExactSizeInput(event.target.value)}
                     />
-                  </label>
-                )}
-              </div>
-              {layerSplitEnabled ? (
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] text-muted-foreground">{t("studioExactSize", {}, locale)}</span>
-                  <Input
-                    className="h-8 text-xs"
-                    value={exactSizeInput}
-                    placeholder={t("studioExactSizePlaceholder", {}, locale)}
-                    onChange={(event) => setExactSizeInput(event.target.value)}
-                  />
+                    {exactSizeInput !== "" ? (
+                      <button
+                        type="button"
+                        className="absolute right-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={t("studioClearExactSize", {}, locale)}
+                        onClick={() => setExactSizeInput("")}
+                      >
+                        <Icon name="X" className="size-3" />
+                      </button>
+                    ) : null}
+                  </div>
                 </label>
-              ) : null}
+              </div>
               {exactSizeInvalid ? (
                 <p className="text-[11px] text-destructive">{t("studioExactSizeInvalid", {}, locale)}</p>
               ) : null}

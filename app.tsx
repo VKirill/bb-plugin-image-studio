@@ -19,7 +19,7 @@ import type { I18nKey, Locale } from "./i18n";
 import type { PersonProfile } from "./src/profiles";
 import { SLOT_GROUPS, slotLabelKey, type SlotGroup, type SlotId } from "./src/slots";
 import { DEFAULT_SHEET_SLOTS, isSheetSlot, sheetPrompt } from "./src/sheet";
-import { aspectLabel, DEFAULT_LAST_CHOICE, GENERATE_PICKER_ID, type LastChoice } from "./src/formats";
+import { aspectLabel, DEFAULT_LAST_CHOICE, GENERATE_PICKER_ID, type AspectRatio, type LastChoice } from "./src/formats";
 import { MODEL_IDS, modelAllowedGateways, type GatewayId, type ModelId } from "./src/models";
 import type { GuiStyle } from "./src/gui";
 import { enabledFromSettings, type StudioSettings, type ThinkingLevel } from "./src/settings";
@@ -927,6 +927,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
   const [prompt, setPrompt] = useState("");
   const [model, setModel] = useState<ModelId>(DEFAULT_LAST_CHOICE.model);
   const [gateway, setGateway] = useState<GatewayId>(DEFAULT_LAST_CHOICE.gateway);
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio | undefined>(DEFAULT_LAST_CHOICE.aspectRatio);
   const [resolution, setResolution] = useState<LastChoice["resolution"]>(DEFAULT_LAST_CHOICE.resolution);
   const [profileId, setProfileId] = useState("");
   const [blenderDraft, setBlenderDraft] = useState("");
@@ -961,6 +962,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
           primedChoice.current = true;
           setModel(snap.lastGenerate.model);
           setGateway(snap.lastGenerate.gateway);
+          setAspectRatio(snap.lastGenerate.aspectRatio ?? DEFAULT_LAST_CHOICE.aspectRatio);
           setResolution(snap.lastGenerate.resolution);
         }
         setError(null);
@@ -1221,6 +1223,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
   const pickerValue: PickerChoice = {
     model,
     gateway: activeGateway,
+    aspectRatio,
     resolution,
   };
   const pickerEnabled = settings
@@ -1234,6 +1237,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
   const onPickerChange = (next: PickerChoice) => {
     setModel(next.model);
     setGateway(next.gateway);
+    setAspectRatio(next.aspectRatio);
     setResolution(next.resolution);
   };
 
@@ -1479,6 +1483,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                           projectId: projectId ?? undefined,
                           model,
                           gateway: activeGateway,
+                          aspectRatio,
                           resolution,
                           transparent: true,
                           thinkingLevel: settings?.thinkingLevel ?? "medium",
@@ -1489,6 +1494,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                           model,
                           gateway: activeGateway,
                           profile: profileId || undefined,
+                          aspectRatio,
                           resolution: model === "muse-image" ? undefined : resolution,
                         });
                   run
@@ -1561,7 +1567,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                   </summary>
                   <div className="pt-2">
                     <GeneratePickerForm
-                      showAspect={false}
+                      showAspect
                       compact
                       value={pickerValue}
                       locale={locale}
@@ -1573,7 +1579,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                 </details>
                 <div className="hidden md:block">
                   <GeneratePickerForm
-                    showAspect={false}
+                    showAspect
                     value={pickerValue}
                     locale={locale}
                     enabledModels={pickerEnabled}

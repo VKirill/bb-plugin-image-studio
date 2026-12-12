@@ -82,7 +82,34 @@ test("web-panel.tsx lists the site's jobs in a gallery", () => {
   assert.match(panel, /onOpen\(ordered, index, thumbs\)/);
 });
 
-test("package.json is version 0.11.0", () => {
+test("StudioPanel exposes preset aspect ratios (1:1, 16:9, 9:16, 4:5, 3:4, 4:3 + extra), resolution, and manual exactSize", () => {
+  const studioPanel = readFileSync(
+    new URL("../src/modules/studio/ui/studio-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const ratio of ["1:1", "16:9", "9:16", "4:5", "3:4", "4:3", "21:9", "4:1", "1:4", "8:1", "1:8"]) {
+    assert.match(studioPanel, new RegExp(`"${ratio}"`), `studio-panel exposes ${ratio}`);
+  }
+  for (const res of ["1K", "2K", "4K", "8K"]) {
+    assert.match(studioPanel, new RegExp(`"${res}"`), `studio-panel exposes ${res}`);
+  }
+  assert.match(studioPanel, /aspectRatio !== "auto" \? \{ aspectRatio \} : \{\}/);
+  assert.match(studioPanel, /exactSize: exactSizeTrimmed/);
+  declared("studioAspectRatio");
+  declared("studioAspectAuto");
+  declared("studioAspectMore");
+  declared("studioResolution");
+  declared("studioExactSizeOverrides");
+  declared("studioClearExactSize");
+});
+
+test("app.tsx Gallery quick bar enables aspect ratio picker and forwards aspectRatio", () => {
+  assert.doesNotMatch(app, /showAspect=\{false\}/);
+  assert.match(app, /api\.studio_run\(\{[\s\S]*?aspectRatio,/);
+  assert.match(app, /api\.generate\(\{[\s\S]*?aspectRatio,/);
+});
+
+test("package.json is version 0.11.1", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.11.0");
+  assert.equal(pkg.version, "0.11.1");
 });
