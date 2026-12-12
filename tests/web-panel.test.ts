@@ -127,7 +127,7 @@ test("app.tsx Gallery quick bar enables aspect ratio picker and forwards aspectR
   assert.match(app, /api\.generate\(\{[\s\S]*?aspectRatio,/);
 });
 
-test("package.json is version 0.12.0", () => {
+test("package.json is version 0.12.1", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.12.0");
+  assert.equal(pkg.version, "0.12.1");
 });

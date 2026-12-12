@@ -683,9 +683,9 @@ export function ModelPanel({
               aria-label={t("modelConceptNote", {}, locale)}
               onChange={(event) => setConceptNote(event.target.value)}
             />
-            <label className="flex items-center gap-1.5 text-sm">
-              {t("modelEngineSelectLabel", {}, locale)}
-              <select className="h-8 rounded-md border border-input bg-background px-2" value={engine} onChange={(event) => setEngine(event.target.value as "nb3" | "muse")}>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <span>{t("modelEngineSelectLabel", {}, locale)}</span>
+              <select className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground" value={engine} onChange={(event) => setEngine(event.target.value as "nb3" | "muse")}>
                 <option value="nb3">{t("modelEngineNb3Option", {}, locale)}</option>
                 <option value="muse">{t("modelEngineMuseOption", {}, locale)}</option>
               </select>

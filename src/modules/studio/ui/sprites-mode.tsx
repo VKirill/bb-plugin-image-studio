@@ -406,7 +406,7 @@ export function SpritesMode({
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       <div className="flex min-h-0 w-full shrink-0 flex-col gap-3 overflow-y-auto border-b border-border bg-background p-3 lg:w-[360px] lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => spriteRefUpload.current?.click()}>
             <Icon name="Plus" className="size-3.5" />
             {t("studioSpritesRef", {}, locale)}
@@ -692,7 +692,7 @@ export function SpritesMode({
           ) : null}
           {selectedFrame ? (
             <div className="flex flex-col gap-1.5 rounded-md border border-primary/40 bg-primary/5 p-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <img
                   src={selectedFrame.dataUri}
                   alt={selectedFrame.label}
