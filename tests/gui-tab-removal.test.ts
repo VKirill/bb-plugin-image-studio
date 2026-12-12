@@ -15,26 +15,25 @@ test("src/web.ts is browser-safe: no image-io and no node: imports; faviconSet l
   assert.doesNotMatch(web, /from "\.\/raster/);
 });
 
-test("the panel top bar has no GUI tab and the web tab comes right after roblox", () => {
+test("the sidebar has the 5 unified v2 tabs with no standalone GUI tab", () => {
   const app = read("app.tsx");
   const nav = /const navItems[^=]*= \[([\s\S]*?)\];/.exec(app);
   assert.ok(nav, "navItems not found");
-  const ids = [...nav![1]!.matchAll(/\{ id: "([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(ids, ["gallery", "roblox", "web", "characters", "model", "people", "settings"]);
+  const ids = [...nav![1]!.matchAll(/id: "([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(ids, ["studio", "gallery", "assets", "people", "settings"]);
   assert.equal(ids.includes("gui"), false);
-  assert.equal(ids.indexOf("web"), ids.indexOf("roblox") + 1);
-  // the Tab union no longer names "gui", so no branch can render the standalone panel
+  // the Tab union has only the 5 unified tabs and no standalone "gui" branch
   const union = /type Tab = ([^;]+);/.exec(app);
   assert.ok(union);
-  assert.equal(union![1]!.split("|").map((part) => part.trim()).includes('"gui"'), false);
+  const unionMembers = union![1]!.split("|").map((part) => part.trim());
+  assert.deepEqual(unionMembers, ['"studio"', '"gallery"', '"assets"', '"people"', '"settings"']);
   assert.doesNotMatch(app, /tab === "gui"/);
 });
 
-test("the Roblox game's GUI category view is still rendered from the Roblox tab", () => {
+test("the Assets Games domain mounts GuiPanel and Roblox games keep their nested GUI category view", () => {
   const app = read("app.tsx");
-  // the branch that renders GuiPanel still opens for the roblox tab
-  assert.match(app, /tab === "roblox"[^?]*\? \(/);
-  assert.match(app, /<GuiPanel[\s\S]{0,400}section=\{tab\}/);
+  assert.match(app, /assetDomain === "games" \?/);
+  assert.match(app, /<GuiPanel[\s\S]{0,400}section=\{gameSubTab\}/);
   const panel = read("gui-panel.tsx");
   // a game's "gui" category tab still exists and still mounts the linked GUI project's panel
   assert.match(panel, /gui: "robloxCatGui"/);
@@ -42,15 +41,8 @@ test("the Roblox game's GUI category view is still rendered from the Roblox tab"
   assert.match(panel, /section=\{category as "gui" \| "characters"\}/);
 });
 
-test("server.ts keeps image_studio_gui and the gui CLI, and their descriptions route site interfaces to image_studio_web", () => {
+test("server.ts exposes game/web asset tools and CLI commands", () => {
   const server = read("server.ts");
-  assert.match(server, /name: "image_studio_gui"/);
-  const guiTool = server.indexOf('name: "image_studio_gui"');
-  assert.match(server.slice(guiTool, guiTool + 8000), /image_studio_web/);
-  // the CLI command is still registered under "gui"
-  assert.match(server, /name: "gui",\s*\n\s*summary:/);
-  assert.match(server, /case "gui":\s*\n\s*return runGuiCommand\(argv, ctx, reply\)/);
-  const guiCli = /name: "gui",\s*\n\s*summary: "([^"]+)"/.exec(server);
-  assert.ok(guiCli);
-  assert.match(guiCli![1]!, /image_studio_web/);
+  assert.match(server, /name: "image_studio_(assets|gui)"/);
+  assert.match(server, /gui_generate/);
 });

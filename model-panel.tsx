@@ -39,12 +39,28 @@ const PALETTE_LABEL: Record<PaletteKey, I18nKey> = {
 const THUMB_LABEL: Record<string, I18nKey> = {
   guide: "modelThumbGuide",
   color: "modelThumbColor",
+  normal: "studioPbrNormal",
+  roughness: "studioPbrRoughness",
   preview: "modelThumbPreview",
   sheet: "modelThumbSheet",
-  front: "modelBlueprintViews",
-  side: "modelBlueprintViews",
-  back: "modelBlueprintViews",
-  top: "modelBlueprintViews",
+  front: "modelViewFront",
+  side: "modelViewSide",
+  back: "modelViewBack",
+  top: "modelViewTop",
+};
+
+const CONCEPT_VIEW_LABEL: Record<ModelConceptView, I18nKey> = {
+  front: "modelViewFront",
+  back: "modelViewBack",
+  left: "modelViewLeft",
+  right: "modelViewRight",
+};
+
+const BLUEPRINT_VIEW_LABEL: Record<BlueprintViewName, I18nKey> = {
+  front: "modelViewFront",
+  side: "modelViewSide",
+  back: "modelViewBack",
+  top: "modelViewTop",
 };
 
 type Draft = Pick<GuiStyle, "name" | "theme" | "tags" | "palette" | "notes">;
@@ -63,6 +79,7 @@ export function ModelPanel({
   version,
   locale,
   initialItemId,
+  onConsumeInitialItemId,
   onError,
   onChanged,
 }: {
@@ -72,6 +89,7 @@ export function ModelPanel({
   version: number;
   locale: Locale;
   initialItemId?: string | null;
+  onConsumeInitialItemId?: () => void;
   onError: (cause: unknown) => void;
   onChanged: () => void;
 }) {
@@ -96,6 +114,7 @@ export function ModelPanel({
   const [stylePath, setStylePath] = useState("");
   const [conceptNote, setConceptNote] = useState("");
   const [projectConcept, setProjectConcept] = useState(false);
+  const [pbrMaps, setPbrMaps] = useState(false);
   const [conceptView, setConceptView] = useState<ModelConceptView>("front");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [size, setSize] = useState<ModelTextureSize>(1024);
@@ -118,8 +137,9 @@ export function ModelPanel({
     if (initialItemId) {
       setSubTab("items");
       setSelectedItemId(initialItemId);
+      onConsumeInitialItemId?.();
     }
-  }, [initialItemId]);
+  }, [initialItemId, onConsumeInitialItemId]);
 
   useEffect(() => {
     if (!styleId) {
@@ -200,6 +220,7 @@ export function ModelPanel({
         conceptNote: conceptNote.trim() || undefined,
         projectConcept,
         conceptView,
+        ...(mode === "texture-uv" && pbrMaps ? { pbr: true } : {}),
         views: mode === "blueprint" ? bpViews : undefined,
         style: mode === "blueprint" ? bpStyle : undefined,
         soft: mode === "blueprint" ? splitList(softText) : undefined,
@@ -348,7 +369,7 @@ export function ModelPanel({
                       variant="outline"
                       onClick={() => setSelectedItemId(null)}
                     >
-                      <Icon name="ArrowLeft" className="mr-1 size-4" />
+                      <Icon name="ChevronLeft" className="mr-1 size-4" />
                       {t("modelItemBack", {}, locale)}
                     </Button>
                     <h2 className="text-lg font-medium">{activeItem.name}</h2>
@@ -599,18 +620,26 @@ export function ModelPanel({
           generate();
         }}
       >
-        <div className="flex flex-wrap gap-1" role="group">
-          {(["texture-uv", "blueprint"] as const).map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="sm"
-              variant={mode === item ? "default" : "outline"}
-              onClick={() => setMode(item)}
-            >
-              {t(item === "texture-uv" ? "modelModeTextureUv" : "modelModeBlueprint", {}, locale)}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1" role="group">
+            {(["texture-uv", "blueprint"] as const).map((item) => (
+              <Button
+                key={item}
+                type="button"
+                size="sm"
+                variant={mode === item ? "default" : "outline"}
+                onClick={() => setMode(item)}
+              >
+                {t(item === "texture-uv" ? "modelModeTextureUv" : "modelModeBlueprint", {}, locale)}
+              </Button>
+            ))}
+          </div>
+          {mode === "texture-uv" ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+              <Icon name="Zap" className="size-3" />
+              {t("modelEngineNb3Badge", {}, locale)}
+            </span>
+          ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
           {t(mode === "texture-uv" ? "modelHintTextureUv" : "modelHintBlueprint", {}, locale)}
@@ -672,6 +701,10 @@ export function ModelPanel({
             />
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-2">
+                <input type="checkbox" checked={pbrMaps} onChange={(event) => setPbrMaps(event.target.checked)} />
+                {t("modelPbrMaps", {}, locale)}
+              </label>
+              <label className="flex items-center gap-2">
                 <input type="checkbox" checked={projectConcept} onChange={(event) => setProjectConcept(event.target.checked)} />
                 {t("modelProjectConcept", {}, locale)}
               </label>
@@ -683,7 +716,7 @@ export function ModelPanel({
                   onChange={(event) => setConceptView(event.target.value as ModelConceptView)}
                 >
                   {MODEL_CONCEPT_VIEWS.map((view) => (
-                    <option key={view} value={view}>{view}</option>
+                    <option key={view} value={view}>{t(CONCEPT_VIEW_LABEL[view], {}, locale)}</option>
                   ))}
                 </select>
               </label>
@@ -745,7 +778,7 @@ export function ModelPanel({
                   aria-pressed={bpViews.includes(view)}
                   onClick={() => toggleView(view)}
                 >
-                  {view}
+                  {t(BLUEPRINT_VIEW_LABEL[view], {}, locale)}
                 </Button>
               ))}
             </div>
@@ -756,8 +789,8 @@ export function ModelPanel({
                 value={bpStyle}
                 onChange={(event) => setBpStyle(event.target.value as BlueprintStyle)}
               >
-                <option value="clay+wire">clay+wire</option>
-                <option value="clean line">clean line</option>
+                <option value="clay+wire">{t("modelBlueprintStyleClayWire", {}, locale)}</option>
+                <option value="clean line">{t("modelBlueprintStyleCleanLine", {}, locale)}</option>
               </select>
             </label>
             <Input

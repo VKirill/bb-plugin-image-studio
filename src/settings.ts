@@ -3,7 +3,11 @@ import type { EnabledModels, GatewayId } from "./models.js";
 import { MODEL_IDS, MODEL_SETTING } from "./models.ts";
 import { DEFAULT_CONCURRENCY, MAX_CONCURRENCY, MIN_CONCURRENCY, clampConcurrency } from "./queue.ts";
 
+export const THINKING_LEVELS = ["minimal", "medium", "high"] as const;
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
 export const settingsSchema = z.object({
+  nanoBanana3: z.boolean(),
   nanoBanana2: z.boolean(),
   nanoBanana21: z.boolean(),
   nanoBananaPro: z.boolean(),
@@ -15,9 +19,12 @@ export const settingsSchema = z.object({
   grokImagine: z.boolean(),
   qwenImage21: z.boolean(),
   wan27: z.boolean(),
-  defaultGateway: z.enum(["fal", "kie"]),
+  defaultGateway: z.enum(["openlux", "kie", "fal"]),
+  openluxKeyCatalog: z.string(),
   falKeyCatalog: z.string(),
   kieKeyCatalog: z.string(),
+  /** Default Gemini 3 thinking depth ("low" is invalid on Gemini 3 and returns HTTP 400). */
+  thinkingLevel: z.enum(["minimal", "medium", "high"]),
   uiLocale: z.enum(["auto", "en", "ru"]),
   /** Provider calls running at once, across the panel, chat, CLI and sheet builds. */
   concurrency: z.number().int().min(MIN_CONCURRENCY).max(MAX_CONCURRENCY),
@@ -30,6 +37,7 @@ export const settingsSchema = z.object({
 export type StudioSettings = z.infer<typeof settingsSchema>;
 
 export const DEFAULT_SETTINGS: StudioSettings = {
+  nanoBanana3: true,
   nanoBanana2: true,
   nanoBanana21: true,
   nanoBananaPro: true,
@@ -41,9 +49,11 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   grokImagine: false,
   qwenImage21: true,
   wan27: true,
-  defaultGateway: "kie",
+  defaultGateway: "openlux",
+  openluxKeyCatalog: "",
   falKeyCatalog: "",
   kieKeyCatalog: "",
+  thinkingLevel: "medium",
   uiLocale: "auto",
   concurrency: DEFAULT_CONCURRENCY,
   autoApproveGenerate: false,
@@ -62,6 +72,7 @@ function readText(source: Record<string, unknown>, key: string, fallback: string
 export function mergeSettings(raw: unknown): StudioSettings {
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
+    nanoBanana3: readBool(source, "nanoBanana3", DEFAULT_SETTINGS.nanoBanana3),
     nanoBanana2: readBool(source, "nanoBanana2", DEFAULT_SETTINGS.nanoBanana2),
     nanoBanana21: readBool(source, "nanoBanana21", DEFAULT_SETTINGS.nanoBanana21),
     nanoBananaPro: readBool(source, "nanoBananaPro", DEFAULT_SETTINGS.nanoBananaPro),
@@ -77,11 +88,17 @@ export function mergeSettings(raw: unknown): StudioSettings {
     grokImagine: readBool(source, "grokImagine", DEFAULT_SETTINGS.grokImagine),
     qwenImage21: readBool(source, "qwenImage21", DEFAULT_SETTINGS.qwenImage21),
     wan27: readBool(source, "wan27", DEFAULT_SETTINGS.wan27),
-    defaultGateway: source.defaultGateway === "kie" || source.defaultGateway === "fal"
-      ? source.defaultGateway
-      : DEFAULT_SETTINGS.defaultGateway,
+    defaultGateway:
+      source.defaultGateway === "openlux" || source.defaultGateway === "kie" || source.defaultGateway === "fal"
+        ? source.defaultGateway
+        : DEFAULT_SETTINGS.defaultGateway,
+    openluxKeyCatalog: typeof source.openluxKeyCatalog === "string" ? source.openluxKeyCatalog : "",
     falKeyCatalog: typeof source.falKeyCatalog === "string" ? source.falKeyCatalog : "",
     kieKeyCatalog: typeof source.kieKeyCatalog === "string" ? source.kieKeyCatalog : "",
+    thinkingLevel:
+      source.thinkingLevel === "minimal" || source.thinkingLevel === "medium" || source.thinkingLevel === "high"
+        ? source.thinkingLevel
+        : DEFAULT_SETTINGS.thinkingLevel,
     uiLocale: source.uiLocale === "en" || source.uiLocale === "ru" || source.uiLocale === "auto"
       ? source.uiLocale
       : DEFAULT_SETTINGS.uiLocale,
@@ -98,5 +115,7 @@ export function enabledFromSettings(settings: StudioSettings): EnabledModels {
 }
 
 export function asGateway(value: string): GatewayId {
-  return value === "fal" ? "fal" : "kie";
+  if (value === "openlux") return "openlux";
+  if (value === "fal") return "fal";
+  return "kie";
 }

@@ -109,24 +109,20 @@ export type Gender = "male" | "female";
 
 /**
  * One English prompt line per attached reference slot (not face slots: those are grouped).
- * `n` is the Image number.
+ * `n` is the Image number. Gender-neutral wording relies on the reference photos.
  */
-export function referenceLine(slot: Exclude<SlotId, FaceSlot>, n: number, gender: Gender): string {
+export function referenceLine(slot: Exclude<SlotId, FaceSlot>, n: number, _gender?: Gender | null): string {
   switch (slot) {
     case "body-front":
     case "body-side":
     case "body-back":
       return `Image ${n} is a reference of this person's ${BODY_VIEW[slot]}. Keep the same body proportions, figure and skin tone.`;
     case "hands":
-      return gender === "female"
-        ? `Image ${n} is a close-up of this person's manicure. When any hand is visible, put that exact nail shape, length, and polish on every visible finger and thumbnail. Do not leave some nails bare or invent a different manicure.`
-        : `Image ${n} is a close-up of this person's hands. When any hand is visible, match the hand shape, skin and nails exactly.`;
+      return `Image ${n} is a close-up of this person's hands and nails. When any hand is visible, match the exact hand shape, skin, nail length, shape, and finish on every visible finger and thumbnail.`;
     case "chest":
-      return gender === "female"
-        ? `Image ${n} is a close-up reference of this person's bust and décolleté. When the bust or neckline is visible, match it exactly.`
-        : `Image ${n} is a close-up reference of this person's chest. When the chest is visible, match it exactly.`;
+      return `Image ${n} is a close-up reference of this person's chest / neckline. When the chest or neckline is visible, match it exactly.`;
     case "chest-nude":
-      return `Image ${n} is a close-up reference of this person's bare bust. When the bust is visible without clothing, match it exactly.`;
+      return `Image ${n} is a close-up reference of this person's bare chest. When the bare chest is visible without clothing, match it exactly.`;
     case "buttocks-nude":
       return `Image ${n} is a reference of this person's bare buttocks seen from behind. When they are visible without clothing, match them exactly.`;
     case "waist":

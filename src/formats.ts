@@ -1,17 +1,21 @@
 import { z } from "zod";
-import type { EnabledModels, GatewayId, ModelId } from "./models.js";
+import { modelAllowedGateways, parseModel, type EnabledModels, type GatewayId, type ModelId } from "./models.ts";
 
-export type { ModelId };
+export type { GatewayId, ModelId };
 
 export const GENERATE_PICKER_ID = "generate-picker";
 
 export const ASPECT_RATIOS = ["1:1", "4:5", "3:4", "2:3", "9:16", "3:2", "4:3", "16:9", "21:9"] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
-export const RESOLUTIONS = ["1K", "2K", "4K"] as const;
-export type Resolution = (typeof RESOLUTIONS)[number];
+export const RESOLUTION_VALUES = ["1K", "2K", "4K", "8K"] as const;
+export const RESOLUTIONS = RESOLUTION_VALUES;
+export type Resolution = (typeof RESOLUTION_VALUES)[number];
 
-const MODEL_VALUES = [
+export const GATEWAY_VALUES = ["openlux", "kie", "fal"] as const;
+
+export const MODEL_VALUES = [
+  "nano-banana-3",
   "nano-banana-2",
   "nano-banana-2.1",
   "nano-banana-pro",
@@ -27,15 +31,15 @@ const MODEL_VALUES = [
 
 export const lastChoiceSchema = z.object({
   model: z.enum(MODEL_VALUES),
-  gateway: z.enum(["fal", "kie"]),
+  gateway: z.enum(GATEWAY_VALUES),
   aspectRatio: z.enum(ASPECT_RATIOS).optional(),
-  resolution: z.enum(RESOLUTIONS),
+  resolution: z.enum(RESOLUTION_VALUES),
 });
 export type LastChoice = z.infer<typeof lastChoiceSchema>;
 
 export const DEFAULT_LAST_CHOICE: LastChoice = {
-  model: "nano-banana-2",
-  gateway: "kie",
+  model: "nano-banana-3",
+  gateway: "openlux",
   aspectRatio: "4:5",
   resolution: "2K",
 };
@@ -104,41 +108,15 @@ function parseResolution(value: string | undefined): Resolution | null {
 }
 
 function parseSuggestedModel(value: string | undefined): ModelId | null {
+  return parseModel(value);
+}
+
+function parseSuggestedGateway(value: string | undefined): GatewayId | null {
   if (!value) return null;
-  const id = value.trim().toLowerCase();
-  if (
-    id === "nano-banana-2.1" ||
-    id === "nano-banana-2-1" ||
-    id === "nanobanana21" ||
-    id === "nb2.1" ||
-    id === "nb21" ||
-    id === "nb 2.1" ||
-    id === "banana 2.1" ||
-    id === "nano banana 2.1"
-  ) {
-    return "nano-banana-2.1";
-  }
-  if (id === "nano-banana-2" || id === "nanobanana2" || id === "nb2") return "nano-banana-2";
-  if (id === "nano-banana-pro" || id === "nanobananapro" || id === "nbpro") return "nano-banana-pro";
-  if (id === "muse-image" || id === "muse") return "muse-image";
-  if (
-    id === "gpt-image-2.5-flare" ||
-    id === "gpt-image-2.5" ||
-    id === "gpt-image" ||
-    id === "gpt" ||
-    id === "gptimage" ||
-    id === "gpt-image-1.5"
-  ) {
-    return "gpt-image-2.5-flare";
-  }
-  if (id === "gpt-image-2.5-sunburst" || id === "sunburst") return "gpt-image-2.5-sunburst";
-  if (id === "flux-2-pro" || id === "flux" || id === "flux-2") return "flux-2-pro";
-  if (id === "seedream-5" || id === "seedream") return "seedream-5";
-  if (id === "grok-imagine" || id === "grok") return "grok-imagine";
-  if (id === "qwen-image-2.1" || id === "qwen" || id === "qwen2-1" || id === "qwen-2.1") {
-    return "qwen-image-2.1";
-  }
-  if (id === "wan-2.7" || id === "wan" || id === "wan 2.7" || id === "wan2.7" || id === "wan27") return "wan-2.7";
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "openlux" || normalized === "openlux.ai") return "openlux";
+  if (normalized === "kie" || normalized === "kie.ai") return "kie";
+  if (normalized === "fal" || normalized === "fal.ai") return "fal";
   return null;
 }
 
@@ -160,21 +138,25 @@ export function resolvePickerSelection(input: {
   const available = availableModels(input.enabled);
   const suggestedModel = parseSuggestedModel(input.suggestedModel);
   const lastModel = input.last && available.includes(input.last.model) ? input.last.model : null;
-  const model =
+  const model: ModelId =
     (suggestedModel && available.includes(suggestedModel) ? suggestedModel : null) ??
     lastModel ??
     available[0] ??
     DEFAULT_LAST_CHOICE.model;
 
+  const allowed = modelAllowedGateways(model);
+  const suggestedGateway = parseSuggestedGateway(input.suggestedGateway);
   let gateway: GatewayId;
-  if (model === "muse-image") {
-    gateway = "fal";
-  } else if (model === "qwen-image-2.1") {
-    gateway = "kie";
-  } else if (input.suggestedGateway === "fal" || input.suggestedGateway === "kie") {
-    gateway = input.suggestedGateway;
-  } else {
+  if (allowed.length === 1) {
+    gateway = allowed[0]!;
+  } else if (suggestedGateway && allowed.includes(suggestedGateway)) {
+    gateway = suggestedGateway;
+  } else if (allowed.includes(input.defaultGateway)) {
     gateway = input.defaultGateway;
+  } else if (model === "muse-image") {
+    gateway = "fal";
+  } else {
+    gateway = allowed[0]!;
   }
 
   const aspectRatio =

@@ -18,12 +18,18 @@ import {
   MODEL_IDS,
   MODEL_SETTING,
   enabledModelList,
+  modelAllowedGateways,
   modelEnabled,
-  modelFalOnly,
-  modelKieOnly,
   modelSearchText,
+  type GatewayId,
   type ModelId,
 } from "./src/models";
+
+function formatGatewayList(gateways: readonly GatewayId[]): string {
+  return gateways
+    .map((g) => (g === "openlux" ? "OpenLux" : g === "kie" ? "kie.ai" : "fal.ai"))
+    .join(" · ");
+}
 
 export function ModelCatalogField({
   settings,
@@ -84,13 +90,9 @@ export function ModelCatalogField({
                     >
                       <Icon name="Check" className={on ? "opacity-100" : "opacity-0"} />
                       <span className="min-w-0 flex-1">{modelLabel(id, locale)}</span>
-                      {modelFalOnly(id) ? (
-                        <span className="text-xs text-muted-foreground">fal.ai</span>
-                      ) : modelKieOnly(id) ? (
-                        <span className="text-xs text-muted-foreground">kie.ai</span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">fal · kie</span>
-                      )}
+                      <span className="text-xs text-muted-foreground">
+                        {formatGatewayList(modelAllowedGateways(id))}
+                      </span>
                     </CommandItem>
                   );
                 })}

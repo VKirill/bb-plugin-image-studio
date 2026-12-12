@@ -3,10 +3,11 @@
  * unknown fields may be refused with a 422. Sources (checked 2026-10-16):
  * - fal API pages. `enable_safety_checker` (disabling needs account authorization, otherwise the request is
  *   still checked): seedream v5 pro, flux-2-pro, gpt-image-2.5 flare/sunburst, grok-imagine-image v2.0, wan v2.7.
- *   `safety_tolerance` (string "1".."6", 6 = least strict): nano-banana-2, google/nano-banana-2.1, nano-banana-pro;
+ *   `safety_tolerance` (string "1".."6", 6 = least strict): nano-banana-2, google/nano-banana-2.1, google/nano-banana-3
+ *   (including svg-layering/segment/layer-decomposition), nano-banana-pro;
  *   flux-2-pro has both, its scale is 1..5. meta/muse-image has no safety field at all.
  * - kie docs (docs.kie.ai/market/...): `nsfw_checker` on qwen2-1, seedream 5-pro, flux-2 pro, grok-imagine,
- *   wan 2.7 image. None on nano-banana-2 / 2-1 / pro or gpt-image-2-5.
+ *   wan 2.7 image. None on nano-banana-2 / 2-1 / 3 / pro or gpt-image-2-5.
  * Provider-side model filters (Google's own, fal's content checker on Muse) are not controlled by any field.
  */
 

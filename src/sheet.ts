@@ -29,8 +29,16 @@ export const SHEET_RESOLUTION = "2K";
 
 export type SheetModelChoice = { ok: true; model: ModelId } | { ok: false; error: string };
 
+/** Preferred default models for clothed sheet slots, highest priority first. */
+const PREFERRED_SHEET_MODELS: readonly ModelId[] = [
+  "nano-banana-3",
+  "nano-banana-pro",
+  "nano-banana-2.1",
+  "nano-banana-2",
+];
+
 /**
- * Sensitive slots → qwen-image-2.1. Others → Nano Banana Pro if enabled, else Nano Banana 2.1, else Nano Banana 2.
+ * Sensitive slots → qwen-image-2.1. Others → Nano Banana 3 if enabled, else Pro, else 2.1, else 2.
  * `override` (a model id or alias) wins for every slot.
  */
 export function sheetModelFor(slot: SlotId, enabled: EnabledModels, override?: string): SheetModelChoice {
@@ -52,10 +60,10 @@ export function sheetModelFor(slot: SlotId, enabled: EnabledModels, override?: s
     }
     return { ok: true, model: "qwen-image-2.1" };
   }
-  if (modelEnabled("nano-banana-pro", enabled)) return { ok: true, model: "nano-banana-pro" };
-  if (modelEnabled("nano-banana-2.1", enabled)) return { ok: true, model: "nano-banana-2.1" };
-  if (modelEnabled("nano-banana-2", enabled)) return { ok: true, model: "nano-banana-2" };
-  return { ok: false, error: `Slot ${slot} is built with Nano Banana. Turn Nano Banana 2.1, 2 or Pro on in Image Studio settings.` };
+  for (const candidate of PREFERRED_SHEET_MODELS) {
+    if (modelEnabled(candidate, enabled)) return { ok: true, model: candidate };
+  }
+  return { ok: false, error: `Slot ${slot} is built with Nano Banana. Turn Nano Banana 3, Pro, 2.1 or 2 on in Image Studio settings.` };
 }
 
 /** Wraps a route error so the owner sees which slot needs which key. */
@@ -67,80 +75,36 @@ export function sheetRouteError(slot: SlotId, model: ModelId, error: string): st
 const STUDIO =
   "plain light-grey studio backdrop, soft even light, sharp focus, natural skin texture, realistic photograph, no text";
 
-function outfit(gender: Gender): string {
-  return gender === "female"
-    ? "a plain form-fitting black bodysuit"
-    : "plain fitted black boxer-brief style shorts and a bare torso";
-}
+const FITTED_ATTIRE = "plain form-fitting black activewear";
 
+/** Legacy type kept for call-site compatibility; sheet prompts rely solely on reference photos. */
 export type SheetFigure = {
-  bodyType?: string;
-  bust?: string;
-  heightCm?: number;
-  weightKg?: number;
-  age?: number;
-};
-
-const BUST_WORDS: Record<string, string> = {
-  A: "small",
-  B: "modest",
-  C: "medium",
-  D: "full",
-  E: "very full",
-};
-
-const BUILD_WORDS: Record<string, string> = {
-  slim: "slim",
-  athletic: "athletic and toned",
-  average: "average",
-  curvy: "curvy hourglass, narrow waist, wide hips",
-  hourglass: "hourglass, narrow waist, wide hips",
-  pear: "pear-shaped, narrow shoulders, wide hips",
-  apple: "apple-shaped, fuller midsection",
-  rectangle: "straight rectangular, little waist definition",
+  bodyType?: string | null;
+  bust?: string | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  age?: number | null;
 };
 
 /**
- * The profile's figure, stated in plain words inside the slot prompt. Some models (Qwen) ignore the identity line
- * the plugin prepends, so the body and detail prompts repeat it. `numbers: false` leaves out height, weight and age:
- * Qwen weighs "62 kg" against "curvy, full D-cup" and pulls the figure slim.
+ * Legacy helper kept for backward compatibility.
+ * Photo-first identity: sheet prompts never inject gender, age, weight, bodyType, or bust text.
  */
-export function figureLine(gender: Gender, figure?: SheetFigure, options: { numbers?: boolean } = {}): string {
-  if (!figure) return "";
-  const parts: string[] = [];
-  if (figure.bodyType && figure.bodyType.trim() !== "") {
-    const type = figure.bodyType.trim();
-    parts.push(`${BUILD_WORDS[type] ?? type} build`);
-  }
-  if (gender === "female" && figure.bust && figure.bust.trim() !== "") {
-    const cup = figure.bust.trim().charAt(0).toUpperCase();
-    const word = BUST_WORDS[cup];
-    parts.push(word ? `${word} ${cup}-cup bust` : `bust ${figure.bust.trim()}`);
-  }
-  if (options.numbers !== false) {
-    if (figure.heightCm) parts.push(`${figure.heightCm} cm tall`);
-    if (figure.weightKg) parts.push(`${figure.weightKg} kg`);
-    if (figure.age) parts.push(`${figure.age} years old`);
-  }
-  if (parts.length === 0) return "";
-  return `${gender === "female" ? "Her" : "His"} figure, shown accurately: ${parts.join(", ")}.`;
+export function figureLine(_gender?: Gender | null, _figure?: SheetFigure, _options?: { numbers?: boolean }): string {
+  return "";
 }
 
 /** Said in every sheet prompt. Positive and short on purpose: naming "collage" or "grid" to a model with a prompt enhancer primes it. */
-export const SINGLE_FRAME = "A single full-frame photograph of her alone.";
+export const SINGLE_FRAME = "A single full-frame photograph of the referenced person alone.";
 
-const FIGURE_SLOTS: ReadonlySet<SlotId> = new Set<SlotId>(["body-front", "body-side", "body-back", "chest", "chest-nude", "waist", "legs", "buttocks", "buttocks-nude"]);
-
-/** English prompt for one slot. The plugin adds the identity line and the reference lines on top. */
-export function sheetPrompt(slot: SlotId, gender: Gender, figure?: SheetFigure, model?: ModelId): string {
-  const core = sheetCore(slot, gender);
+/** English prompt for one slot. Relies purely on reference photos without bio/gender text. */
+export function sheetPrompt(slot: SlotId, _gender?: Gender | null, _figure?: SheetFigure, _model?: ModelId): string {
+  const core = sheetCore(slot);
   if (core === "") return "";
-  const figureText = FIGURE_SLOTS.has(slot) ? figureLine(gender, figure, { numbers: model !== "qwen-image-2.1" }) : "";
-  const single = gender === "female" ? SINGLE_FRAME : SINGLE_FRAME.replace("her alone", "him alone");
-  return [core, figureText, single].filter((part) => part !== "").join(" ");
+  return `${core} ${SINGLE_FRAME}`;
 }
 
-function sheetCore(slot: SlotId, gender: Gender): string {
+function sheetCore(slot: SlotId): string {
   const same = "Same person as in the reference photos: same face, same hair, same skin tone.";
   switch (slot) {
     case "face-front":
@@ -154,31 +118,27 @@ function sheetCore(slot: SlotId, gender: Gender): string {
     case "face-smile":
       return `Head-and-shoulders photograph, looking at the camera with a natural genuine smile, ${STUDIO}. ${same}`;
     case "body-front":
-      return `Full-length standing photograph, head to toe in frame, facing the camera, arms relaxed slightly away from the body, bare feet, neutral expression, wearing ${outfit(gender)}, ${STUDIO}. ${same} The body matches the stated height, weight and build.`;
+      return `Full-length standing photograph, head to toe in frame, facing the camera, arms relaxed slightly away from the body, bare feet, neutral expression, wearing ${FITTED_ATTIRE}, ${STUDIO}. ${same} Natural proportions, posture, and skin tone matching the reference photos.`;
     case "body-side":
-      return `Full-length standing photograph, head to toe in frame, body turned fully sideways to the camera, arms relaxed, bare feet, neutral expression, wearing ${outfit(gender)}, ${STUDIO}. ${same} Same body proportions as the front body photo.`;
+      return `Full-length standing photograph, head to toe in frame, body turned fully sideways to the camera, arms relaxed, bare feet, neutral expression, wearing ${FITTED_ATTIRE}, ${STUDIO}. ${same} Same body proportions as the front body photo.`;
     case "body-back":
-      return `Full-length standing photograph, head to toe in frame, seen from directly behind, arms relaxed, bare feet, wearing ${outfit(gender)}, hair falling naturally, ${STUDIO}. ${same} Same body proportions as the front body photo.`;
+      return `Full-length standing photograph, head to toe in frame, seen from directly behind, arms relaxed, bare feet, wearing ${FITTED_ATTIRE}, hair falling naturally, ${STUDIO}. ${same} Same body proportions as the front body photo.`;
     case "hands":
       return `Close-up photograph of both hands, relaxed, resting palms down on a plain light-grey surface, fingers slightly apart, every fingernail in focus, soft even light, natural skin texture, realistic photograph, no text. Same person, same skin tone.`;
     case "chest":
-      return gender === "female"
-        ? `Close-up photograph of the bust and décolleté from the front, framed from chin to ribcage, wearing a plain black lace bra, ${STUDIO}. Same person, same skin tone, same body proportions.`
-        : `Close-up photograph of the chest from the front, framed from chin to navel, bare torso, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Close-up photograph of the chest and neckline from the front, framed from chin to ribcage, wearing ${FITTED_ATTIRE}, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "chest-nude":
-      return gender === "female"
-        ? `Close-up photograph of the bare bust from the front, topless, framed from the collarbones to the ribcage, natural skin, ${STUDIO}. Same person, same skin tone, same body proportions.`
-        : `Close-up photograph of the bare chest from the front, framed from the collarbones to the navel, natural skin, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Close-up photograph of the bare chest from the front, unclothed torso, framed from the collarbones to the ribcage, natural skin, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "buttocks-nude":
-      return `Photograph of a nude person seen from directly behind, bare hips and buttocks, framed from the waist to the upper thighs, natural skin, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Photograph of a nude person seen from directly behind, bare hips and buttocks, framed from the waist to the upper thighs, natural skin, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "waist":
-      return `Close-up photograph of the waist and belly from the front, framed from under the bust to the hips, wearing a plain form-fitting black two-piece, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Close-up photograph of the waist and belly from the front, framed from the lower ribcage to the hips, wearing ${FITTED_ATTIRE}, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "legs":
-      return `Photograph of the legs from the hips to the bare feet, standing, seen from the front, wearing plain form-fitting black shorts, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Photograph of the legs from the hips to the bare feet, standing, seen from the front, wearing plain form-fitting black shorts, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "buttocks":
-      return `Photograph of the hips and buttocks seen from directly behind, framed from the waist to the upper thighs, wearing plain form-fitting black briefs, ${STUDIO}. Same person, same skin tone, same body proportions.`;
+      return `Photograph of the hips and buttocks seen from directly behind, framed from the waist to the upper thighs, wearing plain form-fitting black briefs, ${STUDIO}. Same person, same skin tone, same body proportions as the reference photos.`;
     case "hair-back":
-      return `Photograph of the back of the head and shoulders seen from directly behind, hair worn down and falling naturally, ${STUDIO}. Same person, same hair length, color and style.`;
+      return `Photograph of the back of the head and shoulders seen from directly behind, hair falling naturally, ${STUDIO}. Same person, same hair length, color and style.`;
     case "marks":
       return "";
   }

@@ -10,10 +10,17 @@ import {
   pickerResponseSchema,
   RESOLUTIONS,
   modelUsesResolution,
-  type LastChoice,
-  type ModelId,
+  type AspectRatio,
+  type Resolution,
 } from "./src/formats";
-import { MODEL_IDS, modelFalOnly, modelKieOnly } from "./src/models";
+import { MODEL_IDS, modelAllowedGateways, modelKieOnly, type GatewayId, type ModelId } from "./src/models";
+
+export type PickerChoice = {
+  model: ModelId;
+  gateway: GatewayId;
+  aspectRatio?: AspectRatio;
+  resolution: Resolution;
+};
 
 function ChoiceButtons<T extends string>({
   label,
@@ -66,6 +73,7 @@ function ChoiceButtons<T extends string>({
 }
 
 export function modelLabel(id: ModelId, locale: Locale): string {
+  if (id === "nano-banana-3") return t("modelNano3", {}, locale);
   if (id === "nano-banana-2") return t("modelNano2", {}, locale);
   if (id === "nano-banana-2.1") return t("modelNano21", {}, locale);
   if (id === "nano-banana-pro") return t("modelNanoPro", {}, locale);
@@ -79,6 +87,12 @@ export function modelLabel(id: ModelId, locale: Locale): string {
   return t("modelMuse", {}, locale);
 }
 
+export function gatewayLabel(id: GatewayId, locale: Locale): string {
+  if (id === "openlux") return t("gatewayOpenlux", {}, locale);
+  if (id === "fal") return t("gatewayFal", {}, locale);
+  return t("gatewayKie", {}, locale);
+}
+
 export function GeneratePickerForm({
   value,
   locale,
@@ -88,17 +102,21 @@ export function GeneratePickerForm({
   showAspect = true,
   compact = false,
 }: {
-  value: LastChoice;
+  value: PickerChoice;
   locale: Locale;
   enabledModels: Partial<Record<ModelId, boolean>>;
   busy?: boolean;
-  onChange: (next: LastChoice) => void;
+  onChange: (next: PickerChoice) => void;
   showAspect?: boolean;
   compact?: boolean;
 }) {
   const models = MODEL_IDS.filter((id) => enabledModels[id] === true);
   const showResolution = modelUsesResolution(value.model);
-  const showGateway = !modelFalOnly(value.model) && !modelKieOnly(value.model);
+  const allowedGateways = modelAllowedGateways(value.model);
+  const showGateway = allowedGateways.length > 1;
+  const activeGateway: GatewayId = allowedGateways.includes(value.gateway)
+    ? value.gateway
+    : (allowedGateways[0] ?? "openlux");
 
   return (
     <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
@@ -108,30 +126,28 @@ export function GeneratePickerForm({
         values={models}
         selected={value.model}
         disabled={busy}
-        onSelect={(model) =>
+        onSelect={(model) => {
+          const allowed = modelAllowedGateways(model);
+          const gateway: GatewayId = allowed.includes(value.gateway)
+            ? value.gateway
+            : (allowed[0] ?? "openlux");
           onChange({
             ...value,
             model,
-            gateway: modelFalOnly(model)
-              ? "fal"
-              : modelKieOnly(model)
-                ? "kie"
-                : modelFalOnly(value.model)
-                  ? "kie"
-                  : value.gateway,
-          })
-        }
+            gateway,
+          });
+        }}
         nameFor={(id) => modelLabel(id, locale)}
       />
       {showGateway ? (
         <ChoiceButtons
           compact={compact}
           label={t("gateway", {}, locale)}
-          values={["kie", "fal"] as const}
-          selected={value.gateway}
+          values={allowedGateways}
+          selected={activeGateway}
           disabled={busy}
           onSelect={(gateway) => onChange({ ...value, gateway })}
-          nameFor={(id) => (id === "fal" ? t("gatewayFal", {}, locale) : t("gatewayKie", {}, locale))}
+          nameFor={(id) => gatewayLabel(id, locale)}
         />
       ) : (
         <p className="text-xs text-muted-foreground">
@@ -172,7 +188,9 @@ export function GeneratePickerInteraction({
     [interaction.payload],
   );
   const [busy, setBusy] = useState(false);
-  const [choice, setChoice] = useState<LastChoice | null>(parsed.success ? parsed.data.selected : null);
+  const [choice, setChoice] = useState<PickerChoice | null>(
+    parsed.success ? (parsed.data.selected as PickerChoice) : null,
+  );
   const locale: Locale =
     parsed.success && (parsed.data.locale === "ru" || parsed.data.locale === "en")
       ? parsed.data.locale

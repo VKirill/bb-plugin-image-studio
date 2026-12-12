@@ -7,7 +7,18 @@ import { refLimit } from "../src/refs.ts";
 import { DEFAULT_SETTINGS, enabledFromSettings, mergeSettings } from "../src/settings.ts";
 
 test("fal: which endpoints get which safety field (schema-checked)", () => {
-  const tolerance = ["fal-ai/nano-banana-2", "fal-ai/nano-banana-2/edit", "google/nano-banana-2.1", "google/nano-banana-2.1/edit", "fal-ai/nano-banana-pro", "fal-ai/nano-banana-pro/edit"];
+  const tolerance = [
+    "google/nano-banana-3",
+    "google/nano-banana-3/svg-layering",
+    "google/nano-banana-3/segment",
+    "google/nano-banana-3/layer-decomposition",
+    "fal-ai/nano-banana-2",
+    "fal-ai/nano-banana-2/edit",
+    "google/nano-banana-2.1",
+    "google/nano-banana-2.1/edit",
+    "fal-ai/nano-banana-pro",
+    "fal-ai/nano-banana-pro/edit",
+  ];
   for (const endpoint of tolerance) assert.deepEqual(falSafetyFields(endpoint), { safety_tolerance: "6" }, endpoint);
   for (const endpoint of ["fal-ai/flux-2-pro", "fal-ai/flux-2-pro/edit"]) {
     assert.deepEqual(falSafetyFields(endpoint), { safety_tolerance: "5", enable_safety_checker: false }, endpoint);
@@ -85,7 +96,16 @@ test("kie: nsfw_checker only where the schema lists it", async () => {
     assert.equal(kieHasNsfwChecker(model), true, model);
     assert.equal((await input(model)).nsfw_checker, false, model);
   }
-  for (const model of ["nano-banana-2", "nano-banana-2-1", "nano-banana-pro", "gpt-image-2-5-flare-text-to-image"]) {
+  for (const model of [
+    "nano-banana-3",
+    "nano-banana-3-upscale",
+    "nano-banana-3-layer-decomposition",
+    "nano-banana-3-segment",
+    "nano-banana-2",
+    "nano-banana-2-1",
+    "nano-banana-pro",
+    "gpt-image-2-5-flare-text-to-image",
+  ]) {
     assert.equal(kieHasNsfwChecker(model), false, model);
     assert.equal("nsfw_checker" in (await input(model)), false, model);
   }

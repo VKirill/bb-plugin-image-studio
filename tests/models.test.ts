@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   FAL_ENDPOINTS,
+  GATEWAY_IDS,
   KIE_MODELS,
+  MODEL_IDS,
+  OPENLUX_MODELS,
   filterModelCatalog,
+  modelAllowedGateways,
+  modelFalOnly,
+  modelKieOnly,
   parseModel,
   pickSecret,
   resolveRoute,
@@ -12,6 +18,7 @@ import {
 
 function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
   return {
+    "nano-banana-3": true,
     "nano-banana-2": true,
     "nano-banana-2.1": true,
     "nano-banana-pro": true,
@@ -22,6 +29,7 @@ function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
     "seedream-5": false,
     "grok-imagine": false,
     "qwen-image-2.1": false,
+    "wan-2.7": true,
     ...overrides,
   };
 }
@@ -66,7 +74,7 @@ test("muse plus kie is rejected", () => {
     hasKieKey: true,
   });
   assert.equal(route.ok, false);
-  if (!route.ok) assert.match(route.error, /fal\.ai only/);
+  if (!route.ok) assert.match(route.error, /OpenLux or fal\.ai only/);
 });
 
 test("banana uses kie when that is the preferred gateway", () => {
@@ -189,4 +197,116 @@ test("the model catalog finds nano banana 2.1 by name", () => {
   const found = filterModelCatalog("2.1", (id) => id);
   assert.ok(found.includes("nano-banana-2.1"));
   assert.ok(found.includes("qwen-image-2.1"));
+});
+
+test("nano banana 3 is first in MODEL_IDS and openlux is first in GATEWAY_IDS", () => {
+  assert.equal(MODEL_IDS[0], "nano-banana-3");
+  assert.deepEqual(GATEWAY_IDS, ["openlux", "kie", "fal"]);
+  assert.deepEqual(OPENLUX_MODELS, {
+    "nano-banana-3": "gemini-nano-banana-3",
+    "muse-image": "muse-image",
+  });
+  assert.deepEqual(FAL_ENDPOINTS["nano-banana-3"], {
+    generate: "google/nano-banana-3",
+    edit: "google/nano-banana-3",
+  });
+  assert.deepEqual(KIE_MODELS["nano-banana-3"], {
+    generate: "nano-banana-3",
+    edit: "nano-banana-3",
+    refField: "image_input",
+  });
+  for (const alias of ["nano-banana-3", "nb3", "NB 3", "banana 3", "Nano Banana 3", "gemini-nano-banana-3"]) {
+    assert.equal(parseModel(alias), "nano-banana-3", alias);
+  }
+});
+
+test("modelAllowedGateways and backwards-compatible modelFalOnly / modelKieOnly", () => {
+  assert.deepEqual(modelAllowedGateways("nano-banana-3"), ["openlux", "kie", "fal"]);
+  assert.deepEqual(modelAllowedGateways("muse-image"), ["openlux", "fal"]);
+  assert.deepEqual(modelAllowedGateways("qwen-image-2.1"), ["kie"]);
+  assert.deepEqual(modelAllowedGateways("nano-banana-2.1"), ["kie", "fal"]);
+  assert.equal(modelFalOnly("muse-image"), false);
+  assert.equal(modelKieOnly("qwen-image-2.1"), true);
+  assert.equal(modelKieOnly("nano-banana-3"), false);
+});
+
+test("nano-banana-3 routes openlux -> kie -> fal and muse-image routes openlux -> fal", () => {
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "nb3",
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: true,
+      hasKieKey: true,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "nano-banana-3", gateway: "openlux" },
+  );
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "nb3",
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: false,
+      hasKieKey: true,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "nano-banana-3", gateway: "kie" },
+  );
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "nb3",
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: false,
+      hasKieKey: false,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "nano-banana-3", gateway: "fal" },
+  );
+  // Muse prefers openlux -> fal even when defaultGateway is kie (muse never uses kie).
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "muse-image",
+      enabled: enabledAll,
+      defaultGateway: "kie",
+      hasOpenluxKey: true,
+      hasKieKey: true,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "muse-image", gateway: "openlux" },
+  );
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "muse-image",
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: false,
+      hasKieKey: true,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "muse-image", gateway: "fal" },
+  );
+  // Non-OpenLux models reject explicit openlux gateway and fall back cleanly when defaultGateway is openlux.
+  const badOpenlux = resolveRoute({
+    requestedModel: "nano-banana-2",
+    requestedGateway: "openlux",
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    hasOpenluxKey: true,
+    hasKieKey: true,
+    hasFalKey: true,
+  });
+  assert.equal(badOpenlux.ok, false);
+  assert.deepEqual(
+    resolveRoute({
+      requestedModel: "nano-banana-2",
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: true,
+      hasKieKey: true,
+      hasFalKey: true,
+    }),
+    { ok: true, model: "nano-banana-2", gateway: "kie" },
+  );
 });

@@ -1,10 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aspectLabel, defaultResolution, gptImageQuality, gptImageSize, resolvePickerSelection } from "../src/formats.ts";
+import {
+  DEFAULT_LAST_CHOICE,
+  GATEWAY_VALUES,
+  MODEL_VALUES,
+  RESOLUTION_VALUES,
+  aspectLabel,
+  defaultResolution,
+  gptImageQuality,
+  gptImageSize,
+  parseLastChoice,
+  resolvePickerSelection,
+} from "../src/formats.ts";
 import type { EnabledModels } from "../src/models.ts";
 
 function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
   return {
+    "nano-banana-3": true,
     "nano-banana-2": true,
     "nano-banana-2.1": false,
     "nano-banana-pro": true,
@@ -15,11 +27,28 @@ function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
     "seedream-5": false,
     "grok-imagine": false,
     "qwen-image-2.1": false,
+    "wan-2.7": true,
     ...overrides,
   };
 }
 
 const enabledAll = enabled();
+
+test("v2 defaults: nano-banana-3 on openlux, 8K resolution supported", () => {
+  assert.equal(MODEL_VALUES[0], "nano-banana-3");
+  assert.deepEqual([...GATEWAY_VALUES], ["openlux", "kie", "fal"]);
+  assert.deepEqual([...RESOLUTION_VALUES], ["1K", "2K", "4K", "8K"]);
+  assert.deepEqual(DEFAULT_LAST_CHOICE, {
+    model: "nano-banana-3",
+    gateway: "openlux",
+    aspectRatio: "4:5",
+    resolution: "2K",
+  });
+  assert.deepEqual(
+    parseLastChoice({ model: "nano-banana-3", gateway: "openlux", aspectRatio: "16:9", resolution: "8K" }),
+    { model: "nano-banana-3", gateway: "openlux", aspectRatio: "16:9", resolution: "8K" },
+  );
+});
 
 test("remembered choice wins when the agent did not suggest a model", () => {
   const choice = resolvePickerSelection({
@@ -30,6 +59,36 @@ test("remembered choice wins when the agent did not suggest a model", () => {
   assert.equal(choice.model, "muse-image");
   assert.equal(choice.aspectRatio, "9:16");
   assert.equal(choice.gateway, "fal");
+});
+
+test("muse-image uses openlux or fal and never kie", () => {
+  const onOpenlux = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    last: null,
+    suggestedModel: "muse-image",
+  });
+  assert.equal(onOpenlux.model, "muse-image");
+  assert.equal(onOpenlux.gateway, "openlux");
+
+  const forcedKieFallsBackToFal = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "kie",
+    last: null,
+    suggestedModel: "muse-image",
+    suggestedGateway: "kie",
+  });
+  assert.equal(forcedKieFallsBackToFal.model, "muse-image");
+  assert.equal(forcedKieFallsBackToFal.gateway, "fal");
+
+  const suggestedFal = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    last: null,
+    suggestedModel: "muse-image",
+    suggestedGateway: "fal",
+  });
+  assert.equal(suggestedFal.gateway, "fal");
 });
 
 test("a named model this turn overrides the remembered one", () => {
@@ -48,6 +107,7 @@ test("a named model this turn overrides the remembered one", () => {
 test("disabled remembered model falls back to an enabled one", () => {
   const choice = resolvePickerSelection({
     enabled: enabled({
+      "nano-banana-3": false,
       "nano-banana-2": true,
       "nano-banana-pro": false,
       "muse-image": false,
@@ -58,16 +118,27 @@ test("disabled remembered model falls back to an enabled one", () => {
   assert.equal(choice.model, "nano-banana-2");
 });
 
-test("nano banana defaults to kie when nothing was named", () => {
+test("nano banana 3 defaults to openlux when nothing was named", () => {
   const choice = resolvePickerSelection({
     enabled: enabledAll,
-    defaultGateway: "kie",
+    defaultGateway: "openlux",
     last: null,
+  });
+  assert.equal(choice.model, "nano-banana-3");
+  assert.equal(choice.gateway, "openlux");
+  assert.equal(choice.resolution, "2K");
+  assert.equal(choice.aspectRatio, "4:5");
+});
+
+test("nano banana 2 falls back to kie when defaultGateway is openlux (unsupported on openlux)", () => {
+  const choice = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    last: null,
+    suggestedModel: "nano-banana-2",
   });
   assert.equal(choice.model, "nano-banana-2");
   assert.equal(choice.gateway, "kie");
-  assert.equal(choice.resolution, "2K");
-  assert.equal(choice.aspectRatio, "4:5");
 });
 
 test("banana remembered fal still follows the kie preference", () => {
@@ -90,14 +161,16 @@ test("a named fal this turn still sends banana through fal", () => {
   assert.equal(choice.gateway, "fal");
 });
 
-test("a named aspect this turn overrides the remembered one", () => {
+test("a named aspect and 8K resolution override remembered values", () => {
   const named = resolvePickerSelection({
     enabled: enabledAll,
-    defaultGateway: "fal",
-    last: { model: "nano-banana-2", gateway: "fal", aspectRatio: "4:5", resolution: "2K" },
+    defaultGateway: "openlux",
+    last: { model: "nano-banana-3", gateway: "openlux", aspectRatio: "4:5", resolution: "2K" },
     suggestedAspect: "16:9",
+    suggestedResolution: "8K",
   });
   assert.equal(named.aspectRatio, "16:9");
+  assert.equal(named.resolution, "8K");
 });
 
 test("gpt image 2.5 maps aspect to fal presets and 4K to xhigh", () => {
@@ -139,7 +212,16 @@ test("aspectLabel maps pixel size to nearest named frame", () => {
   assert.equal(aspectLabel(1080, 1350), "4:5");
 });
 
-test("a suggested nano banana 2.1 name is understood by the picker", () => {
+test("suggested nano banana 3 and 2.1 aliases are understood by the picker", () => {
+  for (const name of ["nano-banana-3", "nb3", "banana 3", "gemini-nano-banana-3"]) {
+    const choice = resolvePickerSelection({
+      enabled: enabled({ "nano-banana-3": true }),
+      defaultGateway: "openlux",
+      last: null,
+      suggestedModel: name,
+    });
+    assert.equal(choice.model, "nano-banana-3", name);
+  }
   for (const name of ["nano-banana-2.1", "nb2.1", "banana 2.1"]) {
     const choice = resolvePickerSelection({
       enabled: enabled({ "nano-banana-2.1": true }),
@@ -152,7 +234,15 @@ test("a suggested nano banana 2.1 name is understood by the picker", () => {
 });
 
 test("an unnamed size defaults to 2K for every model with a resolution field", () => {
-  for (const model of ["nano-banana-2", "nano-banana-2.1", "nano-banana-pro", "gpt-image-2.5-flare", "qwen-image-2.1", "wan-2.7"] as const) {
+  for (const model of [
+    "nano-banana-3",
+    "nano-banana-2",
+    "nano-banana-2.1",
+    "nano-banana-pro",
+    "gpt-image-2.5-flare",
+    "qwen-image-2.1",
+    "wan-2.7",
+  ] as const) {
     assert.equal(defaultResolution(model), "2K", model);
   }
   for (const model of ["muse-image", "flux-2-pro", "seedream-5", "grok-imagine"] as const) {

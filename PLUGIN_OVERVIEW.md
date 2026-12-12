@@ -1,15 +1,19 @@
 ## What you get
 
-A gallery of photos generated for the current BB project, in their real aspect ratios. A GUI section that turns a short request into game interface mockups and element sheets cut into transparent PNGs, in one saved style per project. A Characters section that draws game characters ready for 3D: an A-pose front view with empty hands, a front-and-back turnaround, and held items on their own sheet. A Roblox section with one project per game: the game icon, thumbnails, logo, badges, passes, product and item icons, props for 3D, seamless textures, skyboxes, decals and particle effects, each fitted to Roblox sizes, plus the game's own GUI and characters in its look. A Web section with one project per site: page and mobile mockups, logo, favicon set, og card, hero and cover pictures, illustrations, icon series, backgrounds and seamless patterns, each fitted to site sizes with a manifest.json of where every file goes (no SVG yet). People profiles with reference selfies so a named person stays recognizable. A generate form in the plugin panel, and in chat a Send form with model, frame, and size already filled from last time.
+Five unified tabs in BB for end-to-end visual production powered by **Nano Banana 3**, **Muse Image**, **Qwen Image 2.1**, **Wan 2.7**, and optional models across **OpenLux**, **kie.ai**, and **fal.ai**:
+
+- **Studio:** interactive Nano Banana 3 canvas with mask brush & circle extract, native transparent RGBA, 3–6 layer decomposition with visibility controls and 60 FPS parallax export, editable vector SVG (`SVG_LAYERING`), 2D sprite sheets with live preview & JSON atlas export, 2.5D voxel sprite-stacking (`slices.png`, `normals.png`, `manifest.json`, `viewer.html`), and 2-wave PBR decals.
+- **Gallery:** project image masonry in real aspect ratios with domain filters, search, lossless **Open in Studio**, and a quick prompt bar.
+- **Assets:** shared style-locked workflows for **Games** (GUI, 3D Characters, Textures/VFX & Roblox packs), **3D & UV** (Blender UV guide baking, Nano Banana 3 UV repaint + Normal/Roughness PBR maps, blueprints, tracked items), and **Web** (site mockups, logos, editable vector SVG, favicons, OG cards, illustrations, icons, seamless patterns).
+- **People:** photo-first identity profiles (Name, optional Height for multi-person scale, and a 16-slot reference sheet with automatic slot selection and Build Sheet candidates — never injecting age, gender, weight, or build into prompts).
+- **Settings:** OpenLux, kie.ai, and fal.ai API keys (with optional Env Catalog), gateway routing, Gemini 3 thinking depth, searchable model list, concurrency cap, Blender path, and EN/RU UI.
 
 ## How it works
 
-Open **Image Studio** in BB's sidebar. The gallery is the home screen: WebP thumbnails, click to preview, prompt plus generate at the bottom. Profiles hold body details and a labeled reference sheet (face angles, body views, close-ups); each generation sends only the slots the prompt needs, and Build sheet generates the missing ones. Settings turn models on and off through a searchable list, pick English or Russian, and store API keys (a typed key wins over Env Catalog).
+Open **Image Studio** in BB's sidebar. **Nano Banana 3** and **Muse Image** route through **OpenLux** by default with automatic fallback to **kie.ai** / **fal.ai**. **Qwen Image 2.1** runs on **kie.ai**. Generated outputs stay inside the active project; people profiles are shared across projects.
 
-Nano Banana 2, Nano Banana 2.1 and Nano Banana Pro default to kie.ai; fal.ai remains available with `--gateway fal`. Size defaults to 2K. Muse Image runs on fal.ai only. GPT Image 2.5 (Flare/Sunburst), FLUX.2 Pro, Seedream 5.0 Pro, and Grok Imagine are opt-in in settings and run on both gateways. Generated files stay with the project; profiles are shared across projects.
-
-In a thread, ask for a photo. The agent fills the prompt from the bundled skill template for that model, then calls `image_studio_generate` (not the CLI) so you can change model, aspect ratio, and size, then press Send.
+In chat threads, agents use **3 unified tools** backed by the bundled `image-studio` skill: `image_studio_generate` (photos, Studio RGBA/layers/SVG/sprites/PBR, people profiles, 18+), `image_studio_assets` (Games, Roblox, Web), and `image_studio_model` (3D UV+PBR, blueprints, 2.5D sprite-stack, item pipeline).
 
 ## Requirements
 
-BB 0.43 or later. A paid [fal.ai](https://fal.ai/) and/or [kie.ai](https://kie.ai/) API key. Muse Image needs fal.ai. The Env Catalog plugin is optional for storing those keys. Generation is billed by those providers, not by this plugin.
+BB 0.43 or later and an **OpenLux**, [kie.ai](https://kie.ai/), and/or [fal.ai](https://fal.ai/) API key. Optional: Env Catalog for encrypted key storage, Blender for 3D UV texturing, and Python `pillow` + `numpy` for 2.5D sprite-stack carving.

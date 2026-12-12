@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { candidateSlots, filledSlots, findProfile, migrateProfile, parseProfiles, selfieAt, withLegacyMirror } from "../src/profiles.ts";
+import { candidateSlots, filledSlots, findProfile, migrateProfile, parseProfiles, profileSchema, selfieAt, withLegacyMirror } from "../src/profiles.ts";
 import { LEGACY_SLOT_ALIASES, SLOT_IDS, SLOT_GROUPS, parseSlotId, slotLabelKey, sortSlots } from "../src/slots.ts";
 import { t } from "../i18n.ts";
 
@@ -170,4 +170,55 @@ test("findProfile still finds by id and by name", () => {
   const profiles = parseProfiles([legacyKirill]);
   assert.equal(findProfile(profiles, "кирилл")?.id, "51f39ee0");
   assert.equal(findProfile(profiles, "51f39ee0")?.name, "Кирилл");
+});
+
+test("clean v2 profiles parse without gender, age, weight, bodyType, bust, or heightCm", () => {
+  const minimal = {
+    id: "v2minimal",
+    name: "Elena",
+    refs: {
+      "face-front": { id: "f1", filename: "f1.webp", mimeType: "image/webp" },
+      "body-front": { id: "b1", filename: "b1.webp", mimeType: "image/webp" },
+    },
+    createdAt: "2026-12-12T10:00:00.000Z",
+    updatedAt: "2026-12-12T10:00:00.000Z",
+  };
+  const withHeight = {
+    ...minimal,
+    id: "v2height",
+    name: "Max",
+    heightCm: 184,
+  };
+  const withNullHeight = {
+    ...minimal,
+    id: "v2nullh",
+    name: "Sam",
+    heightCm: null,
+  };
+
+  const [elena, max, sam] = parseProfiles([minimal, withHeight, withNullHeight]);
+  assert.ok(elena && max && sam);
+  assert.equal(elena.name, "Elena");
+  assert.equal(elena.heightCm, undefined);
+  assert.equal(elena.gender, undefined);
+  assert.equal(elena.age, undefined);
+  assert.equal(elena.weightKg, undefined);
+  assert.equal(elena.bodyType, undefined);
+  assert.equal(elena.bust, undefined);
+  assert.deepEqual(filledSlots(elena), ["face-front", "body-front"]);
+
+  assert.equal(max.heightCm, 184);
+  assert.equal(sam.heightCm, null);
+
+  // Mixed array: legacy KV records and clean v2 records parse side by side without data loss.
+  const mixed = parseProfiles([legacyKirill, legacyVika, minimal, withHeight]);
+  assert.equal(mixed.length, 4);
+  assert.equal(mixed[0]!.age, 34);
+  assert.equal(mixed[1]!.bust, "C (size 3)");
+  assert.equal(mixed[2]!.name, "Elena");
+  assert.equal(mixed[3]!.heightCm, 184);
+
+  // Out-of-range optional heightCm is still rejected.
+  assert.equal(profileSchema.safeParse({ ...minimal, heightCm: 90 }).success, false);
+  assert.equal(profileSchema.safeParse({ ...minimal, heightCm: 250 }).success, false);
 });

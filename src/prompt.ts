@@ -11,15 +11,17 @@ import {
 
 export type ProfilePrompt = {
   name: string;
-  gender: "male" | "female";
-  age: number;
-  heightCm: number;
-  weightKg: number;
-  bodyType: string;
-  bust?: string;
+  /** Optional height in cm, used strictly for relative scene scale (e.g. group shots). */
+  heightCm?: number | null;
+  /** Legacy optional fields kept for call-site compatibility; never injected into prompts. */
+  gender?: "male" | "female" | null;
+  age?: number | null;
+  weightKg?: number | null;
+  bodyType?: string | null;
+  bust?: string | null;
   /** Slots of the attached references, in image order. Wins over photoCount / hasManicure. */
   refs?: readonly SlotId[];
-  /** False: leave height and weight out of the identity line (Qwen weighs numbers against the described figure). */
+  /** False: leave height out of the identity line (e.g. Qwen sheet shots). */
   withNumbers?: boolean;
   /** Legacy: this many selfies → face-front, face-34-left, face-34-right. */
   photoCount?: number;
@@ -50,8 +52,12 @@ const QWEN_LABEL: Record<Exclude<SlotId, FaceSlot>, string> = {
   "hair-back": "hair from behind",
 };
 
-/** "The woman in the reference photos (face in Image 1, front body in Image 2)." */
-export function qwenReferenceLine(slots: readonly SlotId[], offset: number, gender: "male" | "female"): string {
+/** "The person in the reference photos (face in Image 1, front body in Image 2)." */
+export function qwenReferenceLine(
+  slots: readonly SlotId[],
+  offset: number,
+  _gender?: "male" | "female" | null,
+): string {
   const parts: string[] = [];
   const faces = slots.filter(isFaceSlot);
   if (faces.length > 0) {
@@ -61,7 +67,7 @@ export function qwenReferenceLine(slots: readonly SlotId[], offset: number, gend
     if (isFaceSlot(slot)) return;
     parts.push(`${QWEN_LABEL[slot]} in Image ${offset + index + 1}`);
   });
-  return `The ${gender === "female" ? "woman" : "man"} in the reference photos (${parts.join(", ")}).`;
+  return `The person in the reference photos (${parts.join(", ")}).`;
 }
 
 function imageRange(first: number, last: number): string {
@@ -69,16 +75,10 @@ function imageRange(first: number, last: number): string {
 }
 
 export function profileSubjectLine(profile: ProfilePrompt): string {
-  const sex = profile.gender === "female" ? "woman" : "man";
-  const parts = [`${profile.name} is a ${profile.age}-year-old ${sex}`];
-  if (profile.withNumbers !== false) {
-    parts.push(`${profile.heightCm} cm tall`, `${profile.weightKg} kg`);
+  if (profile.withNumbers !== false && typeof profile.heightCm === "number" && profile.heightCm > 0) {
+    return `${profile.name} (${profile.heightCm} cm tall for scene scale; match the exact face, age, proportions, and appearance from the reference photos).`;
   }
-  parts.push(`${profile.bodyType} build`);
-  if (profile.gender === "female" && profile.bust && profile.bust.trim().length > 0) {
-    parts.push(`bust ${profile.bust.trim()}`);
-  }
-  return parts.join(", ") + ".";
+  return `${profile.name} (match the exact face, age, proportions, and appearance from the reference photos).`;
 }
 
 export function composePrompt(input: {
@@ -105,7 +105,7 @@ export function composePrompt(input: {
     const faces = slots.filter(isFaceSlot);
     if (input.model === "qwen-image-2.1") {
       // kie: describe the result, not the inputs. One short line instead of a catalogue of reference photos.
-      if (slots.length > 0) blocks.push(qwenReferenceLine(slots, offset, input.profile.gender));
+      if (slots.length > 0) blocks.push(qwenReferenceLine(slots, offset));
     } else if (faces.length > 0) {
       const first = offset + 1;
       const last = offset + faces.length;
@@ -117,7 +117,7 @@ export function composePrompt(input: {
     if (input.model !== "qwen-image-2.1") {
       slots.forEach((slot, index) => {
         if (isFaceSlot(slot)) return;
-        blocks.push(referenceLine(slot, offset + index + 1, input.profile!.gender));
+        blocks.push(referenceLine(slot, offset + index + 1));
       });
     }
   }

@@ -3,7 +3,7 @@ import { originName, type GuiStyle } from "./gui.ts";
 import type { Rgba } from "./image-io.ts";
 import { resize } from "./raster.ts";
 
-export const MODEL_MODES = ["texture-uv", "blueprint"] as const;
+export const MODEL_MODES = ["texture-uv", "blueprint", "sprite-stack"] as const;
 export type ModelMode = (typeof MODEL_MODES)[number];
 
 export const MODEL_TAKE_PREFIX = "model-take:" as const;
@@ -75,7 +75,9 @@ export function parseModelPartsText(text: string): ModelPartRow[] {
   return rows;
 }
 
+export const MODEL_NB3 = "nano-banana-3" as const;
 export const MODEL_MUSE = "muse-image" as const;
+export type ModelUvEngine = typeof MODEL_NB3 | typeof MODEL_MUSE;
 
 export const MODEL_TEXTURE_SIZES = [1024, 2048] as const;
 export type ModelTextureSize = (typeof MODEL_TEXTURE_SIZES)[number];
@@ -350,6 +352,39 @@ export function textureUvPaletteHint(palette: GuidePaletteEntry[]): string {
 export const MODEL_CONCEPT_VIEWS = ["front", "back", "left", "right"] as const;
 export type ModelConceptView = (typeof MODEL_CONCEPT_VIEWS)[number];
 
+export const MODEL_MULTIVIEW_PRESET = ["front", "left", "back", "right"] as const;
+export type ModelMultiviewAngle = (typeof MODEL_MULTIVIEW_PRESET)[number];
+
+export type ModelMultiviewPreset = {
+  views: readonly ModelMultiviewAngle[];
+  aspectRatio: "1:1";
+  layout: "2x2";
+  prompt: string;
+};
+
+/** 4-view orthographic turnaround preset (front, left, back, right) for image-to-3D workflows. */
+export function buildMultiviewPreset(input?: {
+  subject?: string;
+  transparent?: boolean;
+}): ModelMultiviewPreset {
+  const subject = input?.subject?.trim() || "3D object";
+  const bg =
+    input?.transparent !== false
+      ? "fully transparent RGBA background with wide empty transparent gaps"
+      : "clean solid white background with wide empty gaps";
+  const prompt = [
+    `Orthographic 2x2 multiview turnaround sheet of ${subject}, arranged in 4 equal quadrants on a ${bg}:`,
+    "top-left is FRONT view, top-right is LEFT SIDE view, bottom-left is BACK view, bottom-right is RIGHT SIDE view.",
+    "Exact matching proportions, scale, silhouette, and ground baseline across all four views, strict orthographic projection with zero perspective distortion, flat even lighting, zero cast shadows, no text labels, no divider lines.",
+  ].join("\n");
+  return {
+    views: [...MODEL_MULTIVIEW_PRESET],
+    aspectRatio: "1:1",
+    layout: "2x2",
+    prompt,
+  };
+}
+
 /** Absolute path for bb.sdk.files on the project host (relative paths stay relative in manifests). */
 export function hostPath(cwd: string, relOrAbs: string): string {
   const normalized = relOrAbs.trim().replace(/\\/g, "/");
@@ -390,6 +425,7 @@ export const MODEL_CLI_REST_SKIP_FLAGS = [
   "--style",
   "--prompt",
   "--guide-fix",
+  "--pbr",
   "--item",
   "--json",
 ] as const;
@@ -409,12 +445,36 @@ export function cliFlags(argv: readonly string[], name: string): string[] {
   return out;
 }
 
-export function parseOptionalBoolFlag(value?: string): boolean | undefined {
+const BOOL_FLAG_TOKENS = new Set(["true", "false", "1", "0", "yes", "no"]);
+const OPTIONAL_BOOL_VALUE_FLAGS = new Set(["--pbr"]);
+
+function isBoolFlagToken(value: string | undefined): boolean {
+  return value !== undefined && BOOL_FLAG_TOKENS.has(value.trim().toLowerCase());
+}
+
+export function parseOptionalBoolFlag(value?: string, flagName = "--project-concept"): boolean | undefined {
   if (value === undefined) return undefined;
   const v = value.trim().toLowerCase();
   if (v === "true" || v === "1" || v === "yes") return true;
   if (v === "false" || v === "0" || v === "no") return false;
-  throw new Error(`--project-concept expects true or false, got "${value}"`);
+  throw new Error(`${flagName} expects true or false, got "${value}"`);
+}
+
+function parsePbrFlag(argv: readonly string[]): boolean | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === "--pbr") {
+      const next = argv[i + 1];
+      if (isBoolFlagToken(next)) {
+        return parseOptionalBoolFlag(next, "--pbr");
+      }
+      return true;
+    }
+    if (token.startsWith("--pbr=")) {
+      return parseOptionalBoolFlag(token.slice("--pbr=".length), "--pbr");
+    }
+  }
+  return undefined;
 }
 
 export function parseModelPartsCli(text: string): ModelPartRow[] {
@@ -446,6 +506,7 @@ export type ModelCliTextureUv = {
   conceptView?: ModelConceptView;
   parts?: ModelPartsParam;
   guideFix?: "on" | "off";
+  pbr?: boolean;
   projectStyleId?: string;
 };
 
@@ -466,7 +527,29 @@ export type ModelCliBlueprint = {
   projectStyleId?: string;
 };
 
-export function parseModelGenerateCli(argv: readonly string[]): ModelCliTextureUv | ModelCliBlueprint {
+export type ModelCliSpriteStack = {
+  mode: "sprite-stack";
+  itemId?: string;
+  prompt: string;
+  images: string[];
+  subject?: string;
+  projectStyleId?: string;
+  /** Optional compatibility fields (undefined for sprite-stack) so legacy callers narrowing only on blueprint stay type-safe. */
+  modelPath?: string;
+  object?: string;
+  size?: ModelTextureSize;
+  variants?: number;
+  conceptNote?: string;
+  projectConcept?: boolean;
+  conceptView?: ModelConceptView;
+  parts?: ModelPartsParam;
+  guideFix?: "on" | "off";
+  pbr?: boolean;
+};
+
+export function parseModelGenerateCli(
+  argv: readonly string[],
+): ModelCliTextureUv | ModelCliBlueprint | ModelCliSpriteStack {
   const modeRaw = cliFlag(argv, "--mode") ?? "texture-uv";
   if (!MODEL_MODES.includes(modeRaw as ModelMode)) {
     throw new Error(`--mode must be ${MODEL_MODES.join(" or ")}.`);
@@ -499,10 +582,25 @@ export function parseModelGenerateCli(argv: readonly string[]): ModelCliTextureU
       subject: cliFlag(argv, "--subject"),
       soft,
       rigid,
-      sideSeparate: sideSeparateRaw === undefined ? undefined : parseOptionalBoolFlag(sideSeparateRaw),
+      sideSeparate: sideSeparateRaw === undefined ? undefined : parseOptionalBoolFlag(sideSeparateRaw, "--side-separate"),
       blueprintModel: cliFlag(argv, "--blueprint-model"),
       resolution: cliFlag(argv, "--resolution"),
       gateway: cliFlag(argv, "--gateway"),
+      projectStyleId,
+    };
+  }
+
+  if (mode === "sprite-stack") {
+    const prompt = cliFlag(argv, "--prompt") ?? promptTail.replace(/^model\s*/, "");
+    if (!prompt && images.length === 0 && !itemId) {
+      throw new Error("sprite-stack requires --prompt, --image, or --item.");
+    }
+    return {
+      mode: "sprite-stack",
+      itemId,
+      prompt,
+      images,
+      subject: cliFlag(argv, "--subject"),
       projectStyleId,
     };
   }
@@ -532,6 +630,7 @@ export function parseModelGenerateCli(argv: readonly string[]): ModelCliTextureU
       throw new Error(`--guide-fix must be on or off, got "${guideFixRaw}".`);
     }
   }
+  const pbr = parsePbrFlag(argv);
   return {
     mode: "texture-uv",
     itemId,
@@ -547,6 +646,7 @@ export function parseModelGenerateCli(argv: readonly string[]): ModelCliTextureU
     conceptView: conceptViewRaw as ModelConceptView | undefined,
     parts: partRows?.length ? partRows : undefined,
     guideFix,
+    pbr,
     projectStyleId,
   };
 }
@@ -557,7 +657,14 @@ export function modelCliRestAfter(argv: readonly string[], command: string, skip
     const token = argv[i]!;
     if (token === command) continue;
     if (skip.has(token)) {
-      i += 1;
+      const next = argv[i + 1];
+      if (OPTIONAL_BOOL_VALUE_FLAGS.has(token)) {
+        if (isBoolFlagToken(next)) {
+          i += 1;
+        }
+      } else if (next !== undefined && !next.startsWith("--")) {
+        i += 1;
+      }
       continue;
     }
     if (token.startsWith("--")) continue;
@@ -663,6 +770,26 @@ export function cutConcept(image: Rgba, alphaThreshold = 12): Rgba {
   return { data: out, width: cw, height: ch };
 }
 
+export function buildUvNormalPrompt(subject: string): string {
+  const label = subject.trim() || "3D model";
+  return [
+    `Image 1 is the painted UV texture atlas (diffuse albedo) of a 3D ${label} laid flat on a pure black (#000000) background.`,
+    "Task: generate a pixel-aligned OpenGL tangent-space RGB surface normal map (Y+ green-up) for every UV island in Image 1.",
+    "Flat facing surfaces must be neutral normal-map lavender-blue (#8080FF), raised bevels and ridges encode X in red and Y+ up in green, and recessed seams and grooves slope inward. Strip all diffuse color, albedo shading, and lighting completely.",
+    "Constraints: keep EVERY UV island — including the smallest islands along the edges — in its exact 1:1 original pixel position, shape, and outline with zero shift or scaling; keep the pure black (#000000) background completely untouched; do not add outlines, frames, text, or perspective.",
+  ].join("\n");
+}
+
+export function buildUvRoughnessPrompt(subject: string): string {
+  const label = subject.trim() || "3D model";
+  return [
+    `Image 1 is the painted UV texture atlas (diffuse albedo) of a 3D ${label} laid flat on a pure black (#000000) background.`,
+    "Task: generate a pixel-aligned grayscale PBR roughness map for every UV island in Image 1.",
+    "Use darker grays (#303030-#606060) for smooth polished, metallic, or glossy surfaces and brighter grays (#B0B0B0-#F0F0F0) for dry matte, worn, rough, or recessed crevices. Pure monochrome grayscale only, zero color, zero cast shadows.",
+    "Constraints: keep EVERY UV island — including the smallest islands along the edges — in its exact 1:1 original pixel position, shape, and outline with zero shift or scaling; keep the pure black (#000000) background completely untouched; do not add outlines, frames, text, or perspective.",
+  ].join("\n");
+}
+
 export function buildTextureUvPrompt(input: {
   subject: string;
   parts: TextureUvPart[];
@@ -673,6 +800,7 @@ export function buildTextureUvPrompt(input: {
   task: string;
   theme?: string;
   artStyle?: string;
+  engine?: ModelUvEngine;
 }): string {
   const hasMarker = input.parts.some((p) => p.marker);
   const locksBaseColors = input.parts.length > 0 && input.parts.every((p) => !p.marker);
@@ -729,10 +857,17 @@ export function buildTextureUvPrompt(input: {
       baseColorsClause = "; the base colors";
     }
   }
-  lines.push(
-    `Must not change: the position, outline and size of every shape; ${faceClause}${baseColorsClause ? baseColorsClause.slice(2) + "; " : ""}the black background.`,
-  );
-  lines.push("Do not add outlines or frames around shapes, text or any new objects.");
+  if (input.engine === MODEL_NB3) {
+    const colorDetail = baseColorsClause ? `${baseColorsClause.slice(2)}; ` : "";
+    lines.push(
+      `Constraints: keep EVERY UV island — including the smallest islands along the edges — in its exact original pixel position, shape, outline, and base color; ${faceClause}${colorDetail}keep the pure black background completely untouched; do not add outlines, frames, text, or perspective.`,
+    );
+  } else {
+    lines.push(
+      `Must not change: the position, outline and size of every shape; ${faceClause}${baseColorsClause ? baseColorsClause.slice(2) + "; " : ""}the black background.`,
+    );
+    lines.push("Do not add outlines or frames around shapes, text or any new objects.");
+  }
   return lines.join("\n");
 }
 

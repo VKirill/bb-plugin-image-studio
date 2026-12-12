@@ -132,6 +132,8 @@ export function WebPanel({
   const [mode, setMode] = useState<WebMode>("ideas");
   const [prompt, setPrompt] = useState("");
   const [variants, setVariants] = useState(1);
+  const [svgLayering, setSvgLayering] = useState(false);
+  const [lastSvg, setLastSvg] = useState<{ id: string; svgContent: string; dataUri: string } | null>(null);
   const [running, setRunning] = useState(0);
   const [refPreviews, setRefPreviews] = useState<Record<string, string>>({});
   const requestedRefs = useRef(new Set<string>());
@@ -234,6 +236,27 @@ export function WebPanel({
   const generate = () => {
     if (!ready || creating) return;
     setRunning((count) => count + 1);
+    if (svgLayering) {
+      api
+        .studio_run({
+          mode: "chat-layers",
+          prompt: prompt.trim() || style?.name || mode,
+          projectId: projectId ?? undefined,
+          transparent: true,
+          thinkingLevel: "high",
+          svgLayering: true,
+        })
+        .then((result) => {
+          if (result.svgContent) {
+            setLastSvg({ id: result.id, svgContent: result.svgContent, dataUri: result.dataUri });
+          } else {
+            onError(t("webVectorSvgMissing", {}, locale));
+          }
+          onChanged();
+        }, onError)
+        .finally(() => setRunning((count) => count - 1));
+      return;
+    }
     api
       .gui_generate({
         projectId,
@@ -552,7 +575,15 @@ export function WebPanel({
           }}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-1.5" title={t("webVectorSvgHint", {}, locale)}>
+              <input
+                type="checkbox"
+                checked={svgLayering}
+                onChange={(event) => setSvgLayering(event.target.checked)}
+              />
+              <span>{t("webVectorSvgToggle", {}, locale)}</span>
+            </label>
             {listMode && prompt.trim() !== "" ? (
               <span className={listTooLong ? "text-destructive" : "text-muted-foreground"}>
                 {t("webItemsCount", { count: listRows.length, max: listMax }, locale)}
@@ -575,6 +606,47 @@ export function WebPanel({
               </label>
             ) : null}
           </div>
+          {svgLayering ? (
+            <div className="flex w-full flex-col gap-2 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t("webVectorSvgHint", {}, locale)}</span>
+                {lastSvg ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => {
+                      const blob = new Blob([lastSvg.svgContent], { type: "image/svg+xml" });
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = `web-${lastSvg.id}.svg`;
+                      document.body.appendChild(link);
+                      link.click();
+                      link.remove();
+                      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
+                  >
+                    <Icon name="Download" className="size-3.5" />
+                    {t("studioDownloadSvg", {}, locale)}
+                  </Button>
+                ) : null}
+              </div>
+              {lastSvg ? (
+                <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+                  <img
+                    src={lastSvg.dataUri}
+                    alt={t("webVectorSvgPreviewAlt", {}, locale)}
+                    className="h-20 w-auto max-w-[12rem] rounded border border-border bg-background object-contain p-1"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
+                    web-{lastSvg.id}.svg
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <Button type="submit" disabled={!ready || creating}>
             {running > 0 ? <Icon name="Loading" className="size-4 animate-spin" /> : <Icon name="Palette" className="size-4" />}
             {running > 0 ? `${t("guiGenerating", {}, locale)} (${running})` : t("guiGenerate", {}, locale)}

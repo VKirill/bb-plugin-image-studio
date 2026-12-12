@@ -14,17 +14,18 @@ import { CLOTHED_COUNTERPART, SLOT_IDS, isFaceSlot, isNudeSlot, modelAllowsNude,
  * Qwen docs add: keep references to four or fewer when fidelity matters, so Qwen sends only relevant ones in auto.
  */
 export const REF_LIMITS: Record<ModelId, Record<GatewayId, number>> = {
-  "nano-banana-2": { kie: 10, fal: 14 },
-  "nano-banana-2.1": { kie: 10, fal: 14 },
-  "nano-banana-pro": { kie: 8, fal: 14 },
-  "muse-image": { kie: 10, fal: 10 },
-  "gpt-image-2.5-flare": { kie: 16, fal: 16 },
-  "gpt-image-2.5-sunburst": { kie: 16, fal: 16 },
-  "flux-2-pro": { kie: 8, fal: 8 },
-  "seedream-5": { kie: 10, fal: 10 },
-  "grok-imagine": { kie: 5, fal: 5 },
-  "qwen-image-2.1": { kie: 10, fal: 10 },
-  "wan-2.7": { kie: 9, fal: 4 },
+  "nano-banana-3": { openlux: 14, kie: 14, fal: 14 },
+  "nano-banana-2": { openlux: 14, kie: 10, fal: 14 },
+  "nano-banana-2.1": { openlux: 14, kie: 10, fal: 14 },
+  "nano-banana-pro": { openlux: 14, kie: 8, fal: 14 },
+  "muse-image": { openlux: 10, kie: 10, fal: 10 },
+  "gpt-image-2.5-flare": { openlux: 16, kie: 16, fal: 16 },
+  "gpt-image-2.5-sunburst": { openlux: 16, kie: 16, fal: 16 },
+  "flux-2-pro": { openlux: 8, kie: 8, fal: 8 },
+  "seedream-5": { openlux: 10, kie: 10, fal: 10 },
+  "grok-imagine": { openlux: 5, kie: 5, fal: 5 },
+  "qwen-image-2.1": { openlux: 10, kie: 10, fal: 10 },
+  "wan-2.7": { openlux: 9, kie: 9, fal: 4 },
 };
 
 export function refLimit(model: ModelId, gateway: GatewayId): number {

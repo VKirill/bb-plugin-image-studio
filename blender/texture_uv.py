@@ -1,7 +1,7 @@
 """Image Studio texture-uv: UV guide bake, Muse repaint target, apply preview, Roblox export.
 
   Blender --factory-startup -b -P texture_uv.py -- prepare <model|test> <outDir> [--object NAME] [--size 1024|2048]
-  Blender --factory-startup -b -P texture_uv.py -- apply <outDir> <color.png>
+  Blender --factory-startup -b -P texture_uv.py -- apply <outDir> <color.png> [--normal <normal.png>] [--roughness <roughness.png>]
   Blender --factory-startup -b -P texture_uv.py -- export <takeDir|blend> <outDir> --scale <s> --uv ImageStudioUV [--name itemId]
 """
 import json
@@ -317,18 +317,24 @@ def ensure_uv_map_node(mat, uv_name):
     bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if not bsdf:
         return
+    shared_uv = None
     for n in nt.nodes:
+        if n.type == "NORMAL_MAP":
+            n.uv_map = uv_name
         if n.type == "TEX_IMAGE":
-            for link in n.inputs["Vector"].links:
-                from_node = link.from_node
-                if from_node.type == "UVMAP":
-                    from_node.uv_map = uv_name
-                    return
-            uv = nt.nodes.new("ShaderNodeUVMap")
-            uv.uv_map = uv_name
-            uv.location = (-600, 200)
-            nt.links.new(uv.outputs["UV"], n.inputs["Vector"])
-            return
+            linked_uv = next(
+                (link.from_node for link in n.inputs["Vector"].links if link.from_node.type == "UVMAP"),
+                None,
+            )
+            if linked_uv is not None:
+                linked_uv.uv_map = uv_name
+                shared_uv = linked_uv
+                continue
+            if shared_uv is None:
+                shared_uv = nt.nodes.new("ShaderNodeUVMap")
+                shared_uv.uv_map = uv_name
+                shared_uv.location = (-600, 200)
+            nt.links.new(shared_uv.outputs["UV"], n.inputs["Vector"])
 
 
 MARKER_GREY = (0.706, 0.706, 0.706)
@@ -773,18 +779,39 @@ def prepare():
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 
 
-def textured_material(img, uv_name):
+def textured_material(img, uv_name, normal_img=None, roughness_img=None):
     mat = bpy.data.materials.new("color_tex")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = img
     uv = nt.nodes.new("ShaderNodeUVMap")
     uv.uv_map = uv_name
+    uv.location = (-800, 0)
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.location = (-500, 200)
     nt.links.new(uv.outputs["UV"], tex.inputs["Vector"])
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.82
+    if roughness_img is not None:
+        roughness_img.colorspace_settings.name = "Non-Color"
+        rough_tex = nt.nodes.new("ShaderNodeTexImage")
+        rough_tex.image = roughness_img
+        rough_tex.location = (-500, -100)
+        nt.links.new(uv.outputs["UV"], rough_tex.inputs["Vector"])
+        nt.links.new(rough_tex.outputs["Color"], bsdf.inputs["Roughness"])
+    else:
+        bsdf.inputs["Roughness"].default_value = 0.82
+    if normal_img is not None:
+        normal_img.colorspace_settings.name = "Non-Color"
+        norm_tex = nt.nodes.new("ShaderNodeTexImage")
+        norm_tex.image = normal_img
+        norm_tex.location = (-500, -400)
+        nt.links.new(uv.outputs["UV"], norm_tex.inputs["Vector"])
+        norm_map = nt.nodes.new("ShaderNodeNormalMap")
+        norm_map.uv_map = uv_name
+        norm_map.location = (-200, -400)
+        nt.links.new(norm_tex.outputs["Color"], norm_map.inputs["Color"])
+        nt.links.new(norm_map.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
 
 
@@ -1056,8 +1083,30 @@ def stitch_rows(row_a, row_b, path):
         bpy.data.images.remove(img)
 
 
+def parse_apply_args(args):
+    if len(args) < 2:
+        raise SystemExit(
+            "Usage: apply <outDir> <color.png> [--normal <normal.png>] [--roughness <roughness.png>]"
+        )
+    out = args[0]
+    color_path = args[1]
+    normal_path = None
+    roughness_path = None
+    i = 2
+    while i < len(args):
+        if args[i] == "--normal" and i + 1 < len(args):
+            normal_path = args[i + 1]
+            i += 2
+        elif args[i] == "--roughness" and i + 1 < len(args):
+            roughness_path = args[i + 1]
+            i += 2
+        else:
+            i += 1
+    return out, color_path, normal_path, roughness_path
+
+
 def apply():
-    out, color_path = ARGS[0], ARGS[1]
+    out, color_path, normal_path, roughness_path = parse_apply_args(ARGS)
     blend = os.path.join(out, "model.blend")
     if not os.path.isfile(blend):
         raise SystemExit(f"No model.blend in {out}")
@@ -1070,23 +1119,36 @@ def apply():
     uv_name = meta["uvLayer"]
     guide_path = os.path.join(out, "guide.png")
     if not os.path.isfile(guide_path):
-        parent = os.path.dirname(out.rstrip("/"))
+        parent = os.path.dirname(os.path.normpath(out))
         guide_path = os.path.join(parent, "guide.png")
     guide_img = bpy.data.images.load(guide_path) if os.path.isfile(guide_path) else None
     color_img = bpy.data.images.load(color_path)
+    normal_img = None
+    if normal_path and os.path.isfile(normal_path):
+        normal_img = bpy.data.images.load(normal_path)
+        normal_img.colorspace_settings.name = "Non-Color"
+    roughness_img = None
+    if roughness_path and os.path.isfile(roughness_path):
+        roughness_img = bpy.data.images.load(roughness_path)
+        roughness_img.colorspace_settings.name = "Non-Color"
     ob.data.materials.clear()
     if guide_img:
         ob.data.materials.append(image_material(guide_img, uv_name, unlit=True))
     slot_w = preview_slot_width(ob)
     before = render_views(ob, slot_w=slot_w, unlit=True)
     ob.data.materials.clear()
-    ob.data.materials.append(textured_material(color_img, uv_name))
+    ob.data.materials.append(
+        textured_material(color_img, uv_name, normal_img=normal_img, roughness_img=roughness_img)
+    )
     after = render_views(ob, slot_w=slot_w)
     preview_path = os.path.join(out, "preview.png")
     stitch_rows(before, after, preview_path)
     before_path = os.path.join(out, "preview_before.png")
     if os.path.isfile(before_path):
         os.remove(before_path)
+    for applied_img in (color_img, normal_img, roughness_img):
+        if applied_img is not None and not applied_img.packed_file:
+            applied_img.pack()
     bpy.ops.wm.save_as_mainfile(filepath=blend)
 
 
@@ -1166,5 +1228,5 @@ elif MODE == "export":
     export_item()
 else:
     raise SystemExit(
-        "Usage: prepare <model|test> <outDir> | apply <outDir> <color.png> | export <takeDir|blend> <outDir> --scale <s> --uv <layer> [--name id]"
+        "Usage: prepare <model|test> <outDir> | apply <outDir> <color.png> [--normal <normal.png>] [--roughness <roughness.png>] | export <takeDir|blend> <outDir> --scale <s> --uv <layer> [--name id]"
     )

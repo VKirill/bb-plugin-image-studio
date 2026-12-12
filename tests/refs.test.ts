@@ -4,11 +4,14 @@ import { MODEL_IDS } from "../src/models.ts";
 import { QWEN_GENERATE_CAP, REF_LIMITS, cueSlots, parseRefsOption, refLimit, selectRefs } from "../src/refs.ts";
 import { SLOT_IDS, type SlotId } from "../src/slots.ts";
 
-test("every model has a reference cap on both gateways", () => {
+test("every model has a reference cap on all gateways", () => {
   for (const id of MODEL_IDS) {
-    assert.ok(REF_LIMITS[id].kie >= 1 && REF_LIMITS[id].fal >= 1, id);
+    assert.ok(REF_LIMITS[id].openlux >= 1 && REF_LIMITS[id].kie >= 1 && REF_LIMITS[id].fal >= 1, id);
   }
-  // docs.kie.ai maxItems / xAI docs
+  // docs.kie.ai maxItems / xAI docs / Google Gemini 3 14-image limit
+  assert.equal(refLimit("nano-banana-3", "openlux"), 14);
+  assert.equal(refLimit("nano-banana-3", "kie"), 14);
+  assert.equal(refLimit("nano-banana-3", "fal"), 14);
   assert.equal(refLimit("nano-banana-2", "kie"), 10);
   assert.equal(refLimit("nano-banana-2.1", "kie"), 10);
   assert.equal(refLimit("nano-banana-2.1", "fal"), 14);
@@ -18,6 +21,7 @@ test("every model has a reference cap on both gateways", () => {
   assert.equal(refLimit("seedream-5", "kie"), 10);
   assert.equal(refLimit("flux-2-pro", "kie"), 8);
   assert.equal(refLimit("gpt-image-2.5-flare", "kie"), 16);
+  assert.equal(refLimit("muse-image", "openlux"), 10);
   assert.equal(refLimit("muse-image", "fal"), 10);
 });
 

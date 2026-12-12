@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-image-studio",
-  "version": "0.10.6",
+  "version": "0.11.0",
   "type": "module",
   "engines": {
     "bb": ">=0.43",
@@ -8,7 +8,7 @@
   },
   "bb": {
     "name": "Image Studio",
-    "description": "Generate project images through fal.ai and kie.ai with Nano Banana, Muse Image, optional GPT Image, plus people profiles.",
+    "description": "Generate and edit project images via OpenLux, kie.ai, and fal.ai with Nano Banana 3, Studio (RGBA/layers/SVG/sprites/PBR), 3D UV+PBR, and photo-first people profiles.",
     "branding": {
       "icon": "Palette"
     },
@@ -55,11 +55,12 @@
     "typescript": "^5.7.0",
     "vaul": "^1.1.2"
   },
-  "description": "Generate project images through fal.ai and kie.ai with Nano Banana, Muse Image, optional GPT Image, plus people profiles.",
+  "description": "Generate and edit project images via OpenLux, kie.ai, and fal.ai with Nano Banana 3, Studio (RGBA/layers/SVG/sprites/PBR), 3D UV+PBR, and photo-first people profiles.",
   "keywords": [
     "bb",
     "bb-plugin",
     "image",
+    "openlux",
     "fal.ai",
     "kie.ai"
   ],

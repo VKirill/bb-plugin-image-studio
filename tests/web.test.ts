@@ -323,12 +323,15 @@ test("webManifest pairs every file with its place on the site and the tag that s
   assert.equal(parts.files[0]!.place, "public/img/cart.png");
 });
 
-test("server.ts registers the web section: the agent tool, the CLI command and the folder layout", () => {
-  const source = readFileSync(new URL("../server.ts", import.meta.url), "utf8");
-  assert.match(source, /name: "image_studio_web"/);
-  assert.match(source, /runGuiCommand\(argv, ctx, reply, "web"\)/);
-  assert.match(source, /section: "web"/);
-  assert.match(source, /bb image-studio web projects\|project\|ref\|generate\|delete/);
-  assert.match(source, /"web", slugify\(style\.name, "site"\)/);
-  assert.match(source, /z\.enum\(WEB_MODES\)/);
+test("server.ts and extracted server modules register the web domain through unified image_studio_assets, the CLI command and the folder layout", () => {
+  const server = readFileSync(new URL("../server.ts", import.meta.url), "utf8");
+  const assets = readFileSync(new URL("../src/modules/assets/server/asset-runner.ts", import.meta.url), "utf8");
+  const cli = readFileSync(new URL("../src/modules/cli/server/cli-router.ts", import.meta.url), "utf8");
+  const combined = `${server}\n${assets}\n${cli}`;
+  assert.match(server, /name: "image_studio_assets"/);
+  assert.match(cli, /runGuiCommand\(argv, ctx, reply, "web"\)/);
+  assert.match(cli, /section: "web"/);
+  assert.match(cli, /bb image-studio assets/);
+  assert.match(assets, /"web", slugify\(style\.name, "site"\)/);
+  assert.match(combined, /WEB_MODES/);
 });

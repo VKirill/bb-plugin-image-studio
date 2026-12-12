@@ -80,3 +80,10 @@ test("server snapshot includes model projects and exposes model_takes RPC", () =
   assert.match(server, /model_takes/);
   assert.match(server, /model_generate/);
 });
+
+test("model-panel.tsx includes PBR maps checkbox and Nano Banana 3 default indicator", () => {
+  const panel = readFileSync(new URL("../model-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /modelPbrMaps/);
+  assert.match(panel, /pbr: true/);
+  assert.match(panel, /modelEngineNb3Badge/);
+});

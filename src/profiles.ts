@@ -39,12 +39,14 @@ const slotKey = z.enum(SLOT_IDS);
 export const profileSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1).max(80),
-  gender: genderSchema,
-  age: z.number().int().min(18).max(99),
-  heightCm: z.number().int().min(120).max(230),
-  weightKg: z.number().int().min(35).max(250),
-  bodyType: z.string().trim().min(1).max(80),
-  bust: z.string().trim().max(40),
+  /** Optional height in cm, used strictly for relative scene scale (e.g. group shots). */
+  heightCm: z.number().int().min(120).max(230).optional().nullable(),
+  /** Legacy fields kept optional only for backward-compatible parsing of existing KV records; never required for new profiles. */
+  gender: genderSchema.optional(),
+  age: z.number().int().min(18).max(99).optional(),
+  weightKg: z.number().int().min(35).max(250).optional(),
+  bodyType: z.string().trim().max(80).optional(),
+  bust: z.string().trim().max(40).optional(),
   /** Labeled reference sheet: slot id → photo. */
   refs: z.partialRecord(slotKey, profilePhotoSchema).default({}),
   /** Generated, not yet accepted references: slot id → candidate. */

@@ -51,14 +51,16 @@ test("web-panel.tsx wires every web mode with its label and hint", () => {
   }
 });
 
-test("app.tsx registers the web tab right after the Roblox tab", () => {
-  assert.match(app, /type Tab = [^;]*"web"/);
-  const roblox = app.indexOf('{ id: "roblox"');
-  const web = app.indexOf('{ id: "web"');
-  assert.ok(roblox >= 0, "the Roblox tab stays in the nav");
-  assert.ok(web > roblox, `the web tab comes after Roblox (${web} > ${roblox})`);
-  assert.match(app, /tab === "web" \?/);
+test("app.tsx mounts WebPanel inside the unified Assets tab under the Web domain", () => {
+  assert.match(app, /type Tab = [^;]*"assets"/);
+  assert.match(app, /type AssetDomain = "games" \| "model" \| "web"/);
+  assert.match(app, /id: "web", icon: "Globe", label: "assetsDomainWeb"/);
   assert.match(app, /<WebPanel/);
+});
+
+test("web-panel.tsx exposes the Vector SVG (SVG_LAYERING) toggle", () => {
+  assert.match(panel, /svgLayering/);
+  assert.match(panel, /webVectorSvgToggle/);
 });
 
 test("web-panel.tsx generates through gui_generate with section web", () => {
@@ -80,7 +82,7 @@ test("web-panel.tsx lists the site's jobs in a gallery", () => {
   assert.match(panel, /onOpen\(ordered, index, thumbs\)/);
 });
 
-test("package.json is version 0.10.6", () => {
+test("package.json is version 0.11.0", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.10.6");
+  assert.equal(pkg.version, "0.11.0");
 });

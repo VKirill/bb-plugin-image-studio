@@ -1,4 +1,5 @@
 export const MODEL_IDS = [
+  "nano-banana-3",
   "nano-banana-2",
   "nano-banana-2.1",
   "nano-banana-pro",
@@ -13,12 +14,13 @@ export const MODEL_IDS = [
 ] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
 
-export const GATEWAY_IDS = ["fal", "kie"] as const;
+export const GATEWAY_IDS = ["openlux", "kie", "fal"] as const;
 export type GatewayId = (typeof GATEWAY_IDS)[number];
 
 export type EnabledModels = Record<ModelId, boolean>;
 
 export type ModelSettingKey =
+  | "nanoBanana3"
   | "nanoBanana2"
   | "nanoBanana21"
   | "nanoBananaPro"
@@ -32,6 +34,7 @@ export type ModelSettingKey =
   | "wan27";
 
 export const MODEL_SETTING: Record<ModelId, ModelSettingKey> = {
+  "nano-banana-3": "nanoBanana3",
   "nano-banana-2": "nanoBanana2",
   "nano-banana-2.1": "nanoBanana21",
   "nano-banana-pro": "nanoBananaPro",
@@ -45,7 +48,13 @@ export const MODEL_SETTING: Record<ModelId, ModelSettingKey> = {
   "wan-2.7": "wan27",
 };
 
+export const OPENLUX_MODELS: Partial<Record<ModelId, string>> = {
+  "nano-banana-3": "gemini-nano-banana-3",
+  "muse-image": "muse-image",
+};
+
 export const FAL_ENDPOINTS: Partial<Record<ModelId, { generate: string; edit: string }>> = {
+  "nano-banana-3": { generate: "google/nano-banana-3", edit: "google/nano-banana-3" },
   "nano-banana-2": { generate: "fal-ai/nano-banana-2", edit: "fal-ai/nano-banana-2/edit" },
   "nano-banana-2.1": { generate: "google/nano-banana-2.1", edit: "google/nano-banana-2.1/edit" },
   "nano-banana-pro": { generate: "fal-ai/nano-banana-pro", edit: "fal-ai/nano-banana-pro/edit" },
@@ -77,6 +86,7 @@ export type KieRoute = {
 };
 
 export const KIE_MODELS: Partial<Record<ModelId, KieRoute>> = {
+  "nano-banana-3": { generate: "nano-banana-3", edit: "nano-banana-3", refField: "image_input" },
   "nano-banana-2": { generate: "nano-banana-2", edit: "nano-banana-2", refField: "image_input" },
   "nano-banana-2.1": { generate: "nano-banana-2-1", edit: "nano-banana-2-1", refField: "image_input" },
   "nano-banana-pro": { generate: "nano-banana-pro", edit: "nano-banana-pro", refField: "image_input" },
@@ -115,6 +125,7 @@ export const KIE_MODELS: Partial<Record<ModelId, KieRoute>> = {
 };
 
 const MODEL_ALIASES: Record<ModelId, string[]> = {
+  "nano-banana-3": ["nb3", "nb 3", "banana 3", "nano banana 3", "gemini-nano-banana-3", "gemini 3", "gemini"],
   "nano-banana-2": ["nb2", "banana 2", "nano banana", "gemini"],
   "nano-banana-2.1": ["nb 2.1", "nb2.1", "nb21", "banana 2.1", "nano banana 2.1", "nano-banana-2-1", "gemini"],
   "nano-banana-pro": ["nbpro", "banana pro", "nano banana pro"],
@@ -137,12 +148,22 @@ const MODEL_ALIASES: Record<ModelId, string[]> = {
   "wan-2.7": ["wan", "wan 2.7", "wan2.7", "wan27", "alibaba", "wanx"],
 };
 
+export function modelAllowedGateways(id: ModelId): readonly GatewayId[] {
+  const gateways: GatewayId[] = [];
+  if (OPENLUX_MODELS[id] !== undefined) gateways.push("openlux");
+  if (KIE_MODELS[id] !== undefined) gateways.push("kie");
+  if (FAL_ENDPOINTS[id] !== undefined) gateways.push("fal");
+  return gateways;
+}
+
 export function modelFalOnly(id: ModelId): boolean {
-  return id === "muse-image";
+  const allowed = modelAllowedGateways(id);
+  return allowed.length === 1 && allowed[0] === "fal";
 }
 
 export function modelKieOnly(id: ModelId): boolean {
-  return id === "qwen-image-2.1";
+  const allowed = modelAllowedGateways(id);
+  return allowed.length === 1 && allowed[0] === "kie";
 }
 
 export function modelEnabled(id: ModelId, enabled: EnabledModels): boolean {
@@ -168,6 +189,7 @@ export type RouteInput = {
   requestedGateway?: string;
   enabled: EnabledModels;
   defaultGateway: GatewayId;
+  hasOpenluxKey?: boolean;
   hasFalKey: boolean;
   hasKieKey: boolean;
 };
@@ -179,6 +201,18 @@ export type RouteResult =
 export function parseModel(value: string | undefined): ModelId | null {
   if (value === undefined || value.trim() === "") return null;
   const id = value.trim().toLowerCase();
+  if (
+    id === "nano-banana-3" ||
+    id === "nano-banana-3.0" ||
+    id === "nanobanana3" ||
+    id === "nb3" ||
+    id === "nb 3" ||
+    id === "banana 3" ||
+    id === "nano banana 3" ||
+    id === "gemini-nano-banana-3"
+  ) {
+    return "nano-banana-3";
+  }
   if (
     id === "nano-banana-2.1" ||
     id === "nano-banana-2-1" ||
@@ -232,9 +266,23 @@ export function parseModel(value: string | undefined): ModelId | null {
 function parseGateway(value: string | undefined): GatewayId | null {
   if (value === undefined || value.trim() === "") return null;
   const id = value.trim().toLowerCase();
+  if (id === "openlux" || id === "openlux.ai") return "openlux";
   if (id === "fal" || id === "fal.ai") return "fal";
   if (id === "kie" || id === "kie.ai") return "kie";
   return null;
+}
+
+function gatewayLabel(gateway: GatewayId): string {
+  if (gateway === "openlux") return "OpenLux";
+  if (gateway === "kie") return "kie.ai";
+  return "fal.ai";
+}
+
+function formatGateways(gateways: readonly GatewayId[]): string {
+  const labels = gateways.map(gatewayLabel);
+  if (labels.length <= 1) return labels[0] ?? "";
+  if (labels.length === 2) return `${labels[0]} or ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, or ${labels[labels.length - 1]}`;
 }
 
 export function resolveRoute(input: RouteInput): RouteResult {
@@ -256,43 +304,43 @@ export function resolveRoute(input: RouteInput): RouteResult {
 
   const parsedGateway = parseGateway(input.requestedGateway);
   if (input.requestedGateway && !parsedGateway) {
-    return { ok: false, error: `Unknown gateway "${input.requestedGateway}". Use fal or kie.` };
+    return { ok: false, error: `Unknown gateway "${input.requestedGateway}". Use openlux, kie, or fal.` };
   }
 
-  const kieSupported = KIE_MODELS[model] !== undefined;
-  const falOk = input.hasFalKey;
-  const kieOk = input.hasKieKey && kieSupported;
+  const allowed = modelAllowedGateways(model);
+  const hasKey: Record<GatewayId, boolean> = {
+    openlux: input.hasOpenluxKey ?? false,
+    kie: input.hasKieKey,
+    fal: input.hasFalKey,
+  };
+  const isOk = (g: GatewayId) => allowed.includes(g) && hasKey[g];
 
   let gateway: GatewayId;
   if (parsedGateway) {
     gateway = parsedGateway;
-  } else if (modelFalOnly(model)) {
-    gateway = "fal";
-  } else if (modelKieOnly(model)) {
-    gateway = "kie";
-  } else if (input.defaultGateway === "kie" && kieOk) {
-    gateway = "kie";
-  } else if (input.defaultGateway === "fal" && falOk) {
-    gateway = "fal";
-  } else if (kieOk) {
-    gateway = "kie";
-  } else if (falOk) {
-    gateway = "fal";
+  } else if (allowed.length === 1) {
+    gateway = allowed[0]!;
+  } else if (isOk(input.defaultGateway)) {
+    gateway = input.defaultGateway;
   } else {
-    return { ok: false, error: `No API key for ${model}. Add a fal.ai or kie.ai key in Image Studio.` };
+    const fallback = allowed.find((g) => hasKey[g]);
+    if (!fallback) {
+      return {
+        ok: false,
+        error: `No API key for ${model}. Add a key for ${formatGateways(allowed)} in Image Studio.`,
+      };
+    }
+    gateway = fallback;
   }
 
-  if (gateway === "fal" && modelKieOnly(model)) {
-    return { ok: false, error: `${model} is available through kie.ai only.` };
+  if (!allowed.includes(gateway)) {
+    return { ok: false, error: `${model} is available through ${formatGateways(allowed)} only.` };
   }
-  if (gateway === "fal" && !falOk) {
-    return { ok: false, error: "fal.ai key is missing. Enter it in Image Studio or pick it from Env Catalog." };
-  }
-  if (gateway === "kie" && !kieOk) {
-    if (!kieSupported) {
-      return { ok: false, error: `${model} is available through fal.ai only.` };
-    }
-    return { ok: false, error: "kie.ai key is missing. Enter it in Image Studio or pick it from Env Catalog." };
+  if (!hasKey[gateway]) {
+    return {
+      ok: false,
+      error: `${gatewayLabel(gateway)} key is missing. Enter it in Image Studio or pick it from Env Catalog.`,
+    };
   }
   return { ok: true, model, gateway };
 }
