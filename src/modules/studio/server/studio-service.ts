@@ -508,6 +508,8 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
 
       let stackSlicesPath: string | undefined;
       let stackViewerPath: string | undefined;
+      let stackSlicesDataUri: string | undefined;
+      let stackNormalsDataUri: string | undefined;
       const warnings: string[] = [];
       if (deps.runSpriteStack) {
         const stackOutDir = join(studioDir, "stack");
@@ -522,6 +524,18 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
           });
           stackSlicesPath = join(stackResult.outDir, "slices.png");
           stackViewerPath = join(stackResult.outDir, "viewer.html");
+          try {
+            const sliceBytes = await readFile(stackSlicesPath);
+            stackSlicesDataUri = `data:image/png;base64,${sliceBytes.toString("base64")}`;
+          } catch {
+            // Host file may reside on a remote host; UI falls back to ortho preview + path copy.
+          }
+          try {
+            const normalBytes = await readFile(join(stackResult.outDir, "normals.png"));
+            stackNormalsDataUri = `data:image/png;base64,${normalBytes.toString("base64")}`;
+          } catch {
+            // Optional normals strip.
+          }
         } catch (error) {
           const msg = `sprite_stack.py skipped (ortho.png saved cleanly; install Python pillow + numpy to carve 2.5D slices): ${formatUnknownError(error)}`;
           deps.warn?.(msg);
@@ -562,6 +576,8 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
         elapsedMs: Math.max(0, Date.now() - started),
         ...(stackSlicesPath ? { stackSlicesPath } : {}),
         ...(stackViewerPath ? { stackViewerPath } : {}),
+        ...(stackSlicesDataUri ? { stackSlicesDataUri } : {}),
+        ...(stackNormalsDataUri ? { stackNormalsDataUri } : {}),
         ...(warnings.length > 0 ? { warnings } : {}),
       });
     }

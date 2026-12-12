@@ -109,6 +109,7 @@ export function WebPanel({
   onError,
   onChanged,
   onOpen,
+  onOpenInStudio,
 }: {
   api: RpcApi<typeof rpcContract>;
   projectId: string | null;
@@ -120,6 +121,7 @@ export function WebPanel({
   onError: (cause: unknown) => void;
   onChanged: () => void;
   onOpen: (items: WebItem[], index: number, thumbs: Record<string, string>) => void;
+  onOpenInStudio?: (item: WebItem) => void;
 }) {
   const [styleId, setStyleId] = useState(styles[0]?.id ?? "");
   const [creating, setCreating] = useState(false);
@@ -135,6 +137,11 @@ export function WebPanel({
   const [svgLayering, setSvgLayering] = useState(false);
   const [lastSvg, setLastSvg] = useState<{ id: string; svgContent: string; dataUri: string } | null>(null);
   const [running, setRunning] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewKind, setPreviewKind] = useState<"svg" | "png">("png");
+  const [darkStage, setDarkStage] = useState(false);
+  const [svgCopied, setSvgCopied] = useState(false);
+  const [svgMissing, setSvgMissing] = useState(false);
   const [refPreviews, setRefPreviews] = useState<Record<string, string>>({});
   const requestedRefs = useRef(new Set<string>());
   const requestedThumbs = useRef(new Set<string>());
@@ -249,7 +256,11 @@ export function WebPanel({
         .then((result) => {
           if (result.svgContent) {
             setLastSvg({ id: result.id, svgContent: result.svgContent, dataUri: result.dataUri });
+            setSvgMissing(false);
+            setPreviewKind("svg");
           } else {
+            setLastSvg(null);
+            setSvgMissing(true);
             onError(t("webVectorSvgMissing", {}, locale));
           }
           onChanged();
@@ -282,11 +293,50 @@ export function WebPanel({
     }));
 
   const ordered = groupRuns(items).flat();
+
+  useEffect(() => {
+    setLastSvg(null);
+  }, [styleId]);
+
+  useEffect(() => {
+    if (ordered.length === 0) {
+      setSelectedId(null);
+    } else if (!selectedId || !ordered.some((item) => item.id === selectedId)) {
+      setSelectedId(ordered[0]?.id ?? null);
+    }
+  }, [ordered, selectedId]);
+
+  const selected = ordered.find((item) => item.id === selectedId) ?? null;
+  const selectedIndex = selected ? ordered.findIndex((item) => item.id === selected.id) : -1;
+
+  const downloadSvg = () => {
+    if (!lastSvg) return;
+    const blob = new Blob([lastSvg.svgContent], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "web-" + lastSvg.id + ".svg";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const copySvg = () => {
+    if (!lastSvg) return;
+    const done = () => {
+      setSvgCopied(true);
+      window.setTimeout(() => setSvgCopied(false), 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(lastSvg.svgContent).then(done, onError);
+    } else {
+      onError(new Error("Clipboard API unavailable"));
+    }
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto box-border flex w-full max-w-5xl flex-col gap-4 px-4 pt-3 md:px-5 md:pt-4">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-3 md:px-5 md:pt-4">
             <h1 className="mr-2 text-xl font-medium">{t("tabWeb", {}, locale)}</h1>
             <ProjectPicker
               styles={styles}
@@ -309,18 +359,15 @@ export function WebPanel({
                 type="button"
                 size="icon"
                 variant={settingsOpen ? "secondary" : "ghost"}
-                aria-label={t("guiStyleSettings", {}, locale)}
+                aria-label={t("assetsStyleEdit", {}, locale)}
                 aria-pressed={settingsOpen}
                 onClick={() => setSettingsOpen((open) => !open)}
               >
                 <Icon name="SlidersHorizontal" className="size-4" />
               </Button>
             ) : null}
-          </div>
-
-          {style && !creating ? (
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap gap-1" role="tablist">
+            {style && !creating ? (
+            <div className="flex gap-1" role="tablist">
                 {WEB_TABS.map((item) => (
                   <Button
                     key={item}
@@ -337,14 +384,11 @@ export function WebPanel({
                     {t(CATEGORY_LABEL[item], {}, locale)}
                   </Button>
                 ))}
-              </div>
-              {category !== "all" ? (
-                <p className="text-xs text-muted-foreground">{t(CATEGORY_HINT[category], {}, locale)}</p>
-              ) : null}
             </div>
-          ) : null}
-
-          {styles.length === 0 && !creating ? (
+            ) : null}
+      </div>
+      <div className="flex flex-col gap-4 px-4 pt-3 md:px-5">
+{styles.length === 0 && !creating ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
               {t("webNoStyles", {}, locale)}
             </p>
@@ -495,58 +539,37 @@ export function WebPanel({
             </div>
           ) : null}
 
-          {style && !creating ? (
-            ordered.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("guiNoResults", {}, locale)}</p>
-            ) : (
-              <ul className="columns-2 gap-2 sm:columns-3 lg:columns-4">
-                {ordered.map((item, index) => {
-                  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "16 / 9";
-                  return (
-                    <li key={item.id} className="group relative mb-2 break-inside-avoid">
-                      <button
-                        type="button"
-                        className="block w-full overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onOpen(ordered, index, thumbs)}
-                      >
-                        {thumbs[item.id] ? (
-                          <img src={thumbs[item.id]} alt={item.prompt} loading="lazy" className="block h-auto w-full" style={{ aspectRatio: ratio }} />
-                        ) : (
-                          <span className="block w-full" style={{ aspectRatio: ratio }} />
-                        )}
-                      </button>
-                      {item.guiLabel ? (
-                        <span className="pointer-events-none absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-background/85 px-1 text-[10px]">
-                          {item.guiLabel}
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="absolute right-1.5 top-1.5 rounded-md bg-background/85 p-1.5 shadow-sm transition-opacity disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                        title={t("guiUseRef", {}, locale)}
-                        aria-label={t("guiUseRef", {}, locale)}
-                        disabled={style.refs.length >= GUI_MAX_REFS}
-                        onClick={() => void makeReference(item).catch(onError)}
-                      >
-                        <Icon name="Star" className="size-4" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )
-          ) : null}
-        </div>
+          
       </div>
-
-      <form
-        className="flex shrink-0 flex-col gap-2 border-t border-border bg-background p-2 md:p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          generate();
-        }}
-      >
-        <div className="flex flex-wrap items-center gap-1" role="group">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <form className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-b border-border p-4 lg:w-[400px] lg:border-b-0 lg:border-r" onSubmit={(event) => {
+            event.preventDefault();
+            generate();
+          }}>
+{style ? (
+            <div className="rounded-lg border border-border p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{style.name}</p>
+                  {style.theme ? (<p className="truncate text-xs text-muted-foreground">{style.theme}</p>) : null}
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
+                  <Icon name="SlidersHorizontal" className="size-3.5" />
+                  {t("assetsStyleEdit", {}, locale)}
+                </Button>
+              </div>
+              <div className="flex items-center gap-1">
+                {PALETTE_KEYS.map((key) => (
+                  <span key={key} title={t(PALETTE_LABEL[key], {}, locale)} className="size-6 rounded border border-border" style={{ backgroundColor: style.palette[key] || "transparent" }} />
+                ))}
+                <span className="ml-2 text-xs text-muted-foreground">{t("guiRefs", {}, locale)}: {style.refs.length}/{GUI_MAX_REFS}</span>
+              </div>
+            </div>
+          ) : null}
+{category !== "all" ? (
+                <p className="text-xs text-muted-foreground">{t(CATEGORY_HINT[category], {}, locale)}</p>
+              ) : null}
+<div className="flex flex-wrap items-center gap-1" role="group">
           {modes.map((item) => (
             <Button
               key={item}
@@ -560,7 +583,7 @@ export function WebPanel({
           ))}
         </div>
         <p className="text-xs text-muted-foreground">{t(modeInfo.hint, {}, locale)}</p>
-        <textarea
+<textarea
           className={TEXTAREA_CLASS}
           value={prompt}
           rows={listMode ? 4 : 2}
@@ -574,9 +597,8 @@ export function WebPanel({
             }
           }}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-1.5" title={t("webVectorSvgHint", {}, locale)}>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+<label className="flex items-center gap-1.5" title={t("webVectorSvgHint", {}, locale)}>
               <input
                 type="checkbox"
                 checked={svgLayering}
@@ -584,12 +606,12 @@ export function WebPanel({
               />
               <span>{t("webVectorSvgToggle", {}, locale)}</span>
             </label>
-            {listMode && prompt.trim() !== "" ? (
+{listMode && prompt.trim() !== "" ? (
               <span className={listTooLong ? "text-destructive" : "text-muted-foreground"}>
                 {t("webItemsCount", { count: listRows.length, max: listMax }, locale)}
               </span>
             ) : null}
-            {VARIANT_MODES.includes(mode) ? (
+{VARIANT_MODES.includes(mode) ? (
               <label className="flex items-center gap-1.5">
                 {t("webVariants", {}, locale)}
                 <select
@@ -605,54 +627,122 @@ export function WebPanel({
                 </select>
               </label>
             ) : null}
-          </div>
-          {svgLayering ? (
-            <div className="flex w-full flex-col gap-2 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{t("webVectorSvgHint", {}, locale)}</span>
-                {lastSvg ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-xs"
-                    onClick={() => {
-                      const blob = new Blob([lastSvg.svgContent], { type: "image/svg+xml" });
-                      const url = URL.createObjectURL(blob);
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = `web-${lastSvg.id}.svg`;
-                      document.body.appendChild(link);
-                      link.click();
-                      link.remove();
-                      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    }}
-                  >
-                    <Icon name="Download" className="size-3.5" />
-                    {t("studioDownloadSvg", {}, locale)}
-                  </Button>
-                ) : null}
-              </div>
-              {lastSvg ? (
-                <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
-                  <img
-                    src={lastSvg.dataUri}
-                    alt={t("webVectorSvgPreviewAlt", {}, locale)}
-                    className="h-20 w-auto max-w-[12rem] rounded border border-border bg-background object-contain p-1"
-                  />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
-                    web-{lastSvg.id}.svg
-                  </span>
-                </div>
-              ) : null}
             </div>
-          ) : null}
-          <Button type="submit" disabled={!ready || creating}>
+            <div className="flex justify-end">
+<Button type="submit" disabled={!ready || creating}>
             {running > 0 ? <Icon name="Loading" className="size-4 animate-spin" /> : <Icon name="Palette" className="size-4" />}
             {running > 0 ? `${t("guiGenerating", {}, locale)} (${running})` : t("guiGenerate", {}, locale)}
           </Button>
+            </div>
+          </form>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-[55] flex-col border-b border-border">
+<div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
+              <span className="mr-1 min-w-0 flex-1 truncate text-xs text-muted-foreground">{selected ? (selected.guiLabel ?? selected.prompt) : t("assetsWorkspaceEmpty", {}, locale)}</span>
+              <Button type="button" size="sm" variant={previewKind === "svg" ? "secondary" : "ghost"} disabled={!lastSvg} onClick={() => setPreviewKind("svg")}>{t("assetsPreviewSvg", {}, locale)}</Button>
+              <Button type="button" size="sm" variant={previewKind === "png" ? "secondary" : "ghost"} onClick={() => setPreviewKind("png")}>{t("assetsPreviewPng", {}, locale)}</Button>
+              <Button type="button" size="sm" variant={darkStage ? "secondary" : "ghost"} aria-pressed={darkStage} onClick={() => setDarkStage((v) => !v)}>{t("assetsPreviewDark", {}, locale)}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!lastSvg} onClick={copySvg}>
+                <Icon name="Copy" className="size-3.5" />
+                {svgCopied ? t("assetsSvgCopied", {}, locale) : t("assetsCopySvg", {}, locale)}
+              </Button>
+              {previewKind === "svg" && lastSvg ? (
+                <Button type="button" size="sm" variant="outline" onClick={downloadSvg}>
+                  <Icon name="Download" className="size-3.5" />
+                  {t("studioDownloadSvg", {}, locale)}
+                </Button>
+              ) : null}
+              {previewKind === "png" && selected && thumbs[selected.id] ? (
+                <a className="inline-flex h-8 items-center gap-1 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm" href={thumbs[selected.id]} download={"web-" + selected.id + ".png"}>
+                  <Icon name="Download" className="size-3.5" />
+                  {t("assetsPreviewPng", {}, locale)}
+                </a>
+              ) : null}
+              {onOpenInStudio ? (
+                <Button type="button" size="sm" variant="outline" disabled={!selected} onClick={() => { if (selected) onOpenInStudio(selected); }}>
+                  <Icon name="Eye" className="size-4" />
+                  {t("assetsOpenInStudio", {}, locale)}
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" variant="outline" aria-label={t("assetsPreviewPng", {}, locale)} disabled={selectedIndex < 0} onClick={() => onOpen(ordered, selectedIndex, thumbs)}>
+                <Icon name="Maximize2" className="size-4" />
+              </Button>
+            </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+{previewKind === "svg" && lastSvg ? (
+              <div className={darkStage ? "flex min-h-full items-center justify-center bg-black p-4" : "flex min-h-full items-center justify-center bg-muted/30 p-4"}>
+                <img src={lastSvg.dataUri} alt={t("webVectorSvgPreviewAlt", {}, locale)} className="max-h-full w-auto max-w-full rounded border border-border bg-background object-contain" />
+              </div>
+            ) : selected && thumbs[selected.id] ? (
+              <div className={darkStage ? "flex min-h-full items-center justify-center bg-black p-4" : "flex min-h-full items-center justify-center bg-muted/30 p-4"}>
+                <img src={thumbs[selected.id]} alt={selected.prompt} className="max-h-full w-auto max-w-full rounded object-contain" />
+              </div>
+            ) : (
+              <div className="flex min-h-full flex-col items-center justify-center gap-1 px-4 py-10 text-center">
+                <Icon name="Globe" className="size-6 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">{t("assetsWorkspaceEmpty", {}, locale)}</p>
+              </div>
+            )}
+            {svgLayering && svgMissing ? (
+              <p className="border-t border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{t("webVectorSvgMissing", {}, locale)}</p>
+            ) : null}
+              </div>
+            </div>
+            <div className="flex min-h-0 flex-[45] flex-col overflow-y-auto p-2">
+{style && !creating ? (
+            ordered.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("guiNoResults", {}, locale)}</p>
+            ) : (
+              <ul className="columns-2 gap-2 sm:columns-3 lg:columns-4">
+                {ordered.map((item, index) => {
+                  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "16 / 9";
+                  return (
+                    <li key={item.id} className="group relative mb-2 break-inside-avoid">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(item.id);
+                          setPreviewKind("png");
+                        }}
+                        aria-pressed={selectedId === item.id}
+                        className={selectedId === item.id ? "block w-full overflow-hidden rounded-md bg-muted ring-2 ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "block w-full overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+                      >
+                        {thumbs[item.id] ? (
+                          <img src={thumbs[item.id]} alt={item.prompt} loading="lazy" className="block h-auto w-full" style={{ aspectRatio: ratio }} />
+                        ) : (
+                          <span className="block w-full" style={{ aspectRatio: ratio }} />
+                        )}
+                      </button>
+                      {item.guiLabel ? (
+                        <span className="pointer-events-none absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-background/85 px-1 text-[10px]">{item.guiLabel}</span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="absolute left-1.5 top-1.5 rounded-md bg-background/85 p-1.5 shadow-sm transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                        aria-label={t("assetsPreviewPng", {}, locale)}
+                        onClick={() => onOpen(ordered, index, thumbs)}
+                      >
+                        <Icon name="Maximize2" className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        className="absolute right-1.5 top-1.5 rounded-md bg-background/85 p-1.5 shadow-sm transition-opacity disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                        title={t("guiUseRef", {}, locale)}
+                        aria-label={t("guiUseRef", {}, locale)}
+                        disabled={!style || style.refs.length >= GUI_MAX_REFS}
+                        onClick={() => void makeReference(item).catch(onError)}
+                      >
+                        <Icon name="Star" className="size-4" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : null}
+            </div>
+          </div>
         </div>
-      </form>
     </div>
   );
 }

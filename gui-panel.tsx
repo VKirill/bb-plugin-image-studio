@@ -153,6 +153,8 @@ export function GuiPanel({
   onError,
   onChanged,
   onOpen,
+  onOpenInStudio,
+  onOpenModel,
 }: {
   /** GUI projects, Characters projects or Roblox games: the same projects machinery, different modes and prompts. */
   section?: Section;
@@ -170,6 +172,8 @@ export function GuiPanel({
   onError: (cause: unknown) => void;
   onChanged: () => void;
   onOpen: (items: GuiItem[], index: number, thumbs: Record<string, string>) => void;
+  onOpenInStudio?: (item: GuiItem) => void;
+  onOpenModel?: (itemId?: string) => void;
 }) {
   const [styleId, setStyleId] = useState<string>(styles[0]?.id ?? "");
   const [creating, setCreating] = useState(false);
@@ -192,6 +196,7 @@ export function GuiPanel({
   const [aspect, setAspect] = useState<(typeof DECAL_ASPECTS)[number]>("1:1");
   const [states, setStates] = useState(false);
   const [running, setRunning] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refPreviews, setRefPreviews] = useState<Record<string, string>>({});
   const requestedRefs = useRef(new Set<string>());
   const requestedThumbs = useRef(new Set<string>());
@@ -344,11 +349,12 @@ export function GuiPanel({
 
   // A game's GUI and Characters tabs: the linked project's own panel under the game's header.
   const nested = roblox && (category === "gui" || category === "characters") && style !== null && !creating;
+
+  const selected = ordered.find((item) => item.id === selectedId) ?? ordered[0] ?? null;
+  const selectedIndex = selected ? ordered.findIndex((item) => item.id === selected.id) : -1;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={nested ? "max-h-[60%] shrink-0 overflow-y-auto" : "min-h-0 flex-1 overflow-y-auto"}>
-        <div className={`mx-auto box-border flex w-full max-w-5xl flex-col gap-4 px-4 pt-3 md:px-5 md:pt-4 ${nested || game ? "pb-2" : "pb-6"}`}>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
             {game ? null : (
               <>
                 <h1 className="mr-2 text-xl font-medium">{t(roblox ? "tabRoblox" : characters ? "tabCharacters" : "tabGui", {}, locale)}</h1>
@@ -373,19 +379,20 @@ export function GuiPanel({
             {style && !creating ? (
               <Button
                 type="button"
-                size="icon"
-                variant={settingsOpen ? "secondary" : "ghost"}
+                size="sm"
+                variant={settingsOpen ? "secondary" : "outline"}
                 aria-label={t("guiStyleSettings", {}, locale)}
                 aria-pressed={settingsOpen}
                 onClick={() => setSettingsOpen((open) => !open)}
               >
                 <Icon name="SlidersHorizontal" className="size-4" />
+                {t("assetsStyleEdit", {}, locale)}
               </Button>
             ) : null}
           </div>
 
           {roblox && style && !creating ? (
-            <div className="flex flex-wrap gap-1" role="tablist">
+            <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2" role="tablist">
               {GAME_TABS.map((item) => (
                 <Button
                   key={item}
@@ -412,7 +419,15 @@ export function GuiPanel({
           ) : null}
 
           {(style || creating) && (settingsOpen || creating) ? (
-            <div className="rounded-lg border border-border">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" onClick={() => { if (!creating) setSettingsOpen(false); }}>
+              <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-background shadow-lg" onClick={(event) => event.stopPropagation()}>
+                <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                  <span className="text-sm font-medium">{t("assetsStyleEdit", {}, locale)}</span>
+                  <Button type="button" size="icon" variant="ghost" aria-label={t("guiStyleSettings", {}, locale)} onClick={() => { if (!creating) setSettingsOpen(false); }}>
+                    <Icon name="X" className="size-4" />
+                  </Button>
+                </div>
+                <div className="p-3">
               <form
                 className="flex flex-col gap-3 p-3"
                 onSubmit={(event) => {
@@ -553,59 +568,12 @@ export function GuiPanel({
                   ) : null}
                 </div>
               </form>
+                </div>
+              </div>
             </div>
           ) : null}
 
-          {style && !creating && !nested ? (
-            ordered.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("guiNoResults", {}, locale)}</p>
-            ) : (
-              <ul className="columns-2 gap-2 sm:columns-3 lg:columns-4">
-                {ordered.map((item, index) => {
-                  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "16 / 9";
-                  return (
-                    <li key={item.id} className="group relative mb-2 break-inside-avoid">
-                      <button
-                        type="button"
-                        className="block w-full overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onOpen(ordered, index, thumbs)}
-                      >
-                        {thumbs[item.id] ? (
-                          <img src={thumbs[item.id]} alt={item.prompt} loading="lazy" className="block h-auto w-full" style={{ aspectRatio: ratio }} />
-                        ) : (
-                          <span className="block w-full" style={{ aspectRatio: ratio }} />
-                        )}
-                      </button>
-                      {characters ? (
-                        <CharacterActions
-                          item={item}
-                          locale={locale}
-                          refsFull={style.refs.length >= GUI_MAX_REFS}
-                          onReference={() => void makeReference(item).catch(onError)}
-                          onRun={(next) => generate({ mode: next, item })}
-                        />
-                      ) : item.guiMode === "ideas" || item.guiMode === "screen" || roblox ? (
-                        <button
-                          type="button"
-                          className="absolute right-1.5 top-1.5 rounded-md bg-background/85 p-1.5 shadow-sm transition-opacity disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                          title={t("guiUseRef", {}, locale)}
-                          aria-label={t("guiUseRef", {}, locale)}
-                          disabled={style.refs.length >= GUI_MAX_REFS}
-                          onClick={() => void makeReference(item).catch(onError)}
-                        >
-                          <Icon name="Star" className="size-4" />
-                        </button>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )
-          ) : null}
-        </div>
-      </div>
-
-      {nested && style ? (
+                {nested && style ? (
         <GuiPanel
           key={`${style.id}-${category}`}
           section={category as "gui" | "characters"}
@@ -618,15 +586,35 @@ export function GuiPanel({
           onError={onError}
           onChanged={onChanged}
           onOpen={onOpen}
+          onOpenInStudio={onOpenInStudio}
+          onOpenModel={onOpenModel}
         />
-      ) : roblox && category === "all" ? null : (
-      <form
-        className="flex shrink-0 flex-col gap-2 border-t border-border bg-background p-2 md:p-3"
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {roblox && category === "all" ? null : (
+          <div className="w-full shrink-0 border-b border-border overflow-y-auto p-4 lg:w-[390px] lg:border-b-0 lg:border-r">
+<form
+        className="flex h-full flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           generate();
         }}
       >
+        <div className="rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{style ? style.name : t("guiNewStyle", {}, locale)}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
+              <Icon name="SlidersHorizontal" className="size-4" />
+              {t("assetsStyleEdit", {}, locale)}
+            </Button>
+          </div>
+          {style && style.theme ? (<p className="line-clamp-2 mt-1 text-xs text-muted-foreground">{style.theme}</p>) : null}
+          <div className="mt-2 flex items-center gap-2">
+            <span className="flex gap-1">{(Object.keys(PALETTE_KEYS) as PaletteKey[]).map((key) => (style && style.palette[key] ? (<span key={key} className="size-4 rounded-full border border-border" style={{ backgroundColor: style.palette[key] }} />) : null))}</span>
+            <span className="flex-1" />
+            <span className="text-xs text-muted-foreground">{style ? style.refs.length + " / " + GUI_MAX_REFS : ""}</span>
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-1" role="group">
           {modes.map((item) => (
             <Button
@@ -694,6 +682,10 @@ export function GuiPanel({
             />
           </div>
         ) : null}
+        <p className="flex items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+          <Icon name="Info" className="size-3.5 shrink-0" />
+          {t("assetsNb3RgbaNote", {}, locale)}
+        </p>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {roblox ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -746,12 +738,99 @@ export function GuiPanel({
           ) : (
             <span />
           )}
-          <Button type="submit" disabled={!ready || creating}>
+          <Button type="submit" disabled={!ready || creating} className="w-full">
             {running > 0 ? <Icon name="Loading" className="size-4 animate-spin" /> : <Icon name="Palette" className="size-4" />}
             {running > 0 ? `${t("guiGenerating", {}, locale)} (${running})` : t("guiGenerate", {}, locale)}
           </Button>
         </div>
       </form>
+          </div>
+          )}
+          <div className="min-h-0 flex-1 flex flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-[55] flex-col border-b border-border">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{selected ? (selected.guiLabel ?? selected.guiMode ?? t(modeInfo.label, {}, locale)) : t(modeInfo.label, {}, locale)}</span>
+              <span className="flex-1" />
+              {selected ? (
+                <Button type="button" size="sm" variant="outline" aria-label={t("assetsPreviewPng", {}, locale)} onClick={() => onOpen(ordered, selectedIndex, thumbs)}>
+                  <Icon name="Maximize2" className="size-4" />
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" variant="outline" disabled={!onOpenInStudio} onClick={() => { if (selected && onOpenInStudio) onOpenInStudio(selected); }}>
+                <Icon name="Edit" className="size-4" />
+                {t("assetsOpenInStudio", {}, locale)}
+              </Button>
+              {characters ? (
+                <Button type="button" size="sm" variant="outline" disabled={!onOpenModel} onClick={() => { if (onOpenModel) onOpenModel(selected ? selected.id : undefined); }}>
+                  <Icon name="Layers" className="size-4" />
+                  {t("assetsOpenInModel", {}, locale)}
+                </Button>
+              ) : null}
+            </div>
+            {selected ? (
+              <button type="button" className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ backgroundImage: "linear-gradient(45deg, var(--muted) 25%, transparent 25%, transparent 75%, var(--muted) 75%), linear-gradient(45deg, var(--muted) 25%, transparent 25%, transparent 75%, var(--muted) 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0, 8px 8px" }} onClick={() => onOpen(ordered, selectedIndex, thumbs)} aria-label={t("assetsPreviewPng", {}, locale)}>
+                {thumbs[selected.id] ? (
+                  <img src={thumbs[selected.id]} alt={selected.prompt} className="max-h-full max-w-full rounded-md object-contain shadow-lg" />
+                ) : (
+                  <span className="max-w-full truncate text-sm text-muted-foreground">{selected.prompt}</span>
+                )}
+              </button>
+            ) : (
+              <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+                <p className="max-w-xs text-center text-sm text-muted-foreground">{t("assetsWorkspaceEmpty", {}, locale)}</p>
+              </div>
+            )}
+          </div>
+            <div className="min-h-0 flex-[45] overflow-y-auto p-3">
+{style && !creating && !nested ? (
+            ordered.length === 0 ? (
+              null
+            ) : (
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                {ordered.map((item, index) => {
+                  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "16 / 9";
+                  return (
+                    <li key={item.id} className="group relative mb-2 break-inside-avoid">
+                      <button
+                        type="button"
+                        className={selectedId === item.id || (!selectedId && index === 0) ? "block w-full overflow-hidden rounded-md bg-muted ring-2 ring-ring focus-visible:outline-none" : "block w-full overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+                        onClick={() => setSelectedId(item.id)} onDoubleClick={() => onOpen(ordered, index, thumbs)}
+                      >
+                        {thumbs[item.id] ? (
+                          <img src={thumbs[item.id]} alt={item.prompt} loading="lazy" className="block h-auto w-full" style={{ aspectRatio: ratio }} />
+                        ) : (
+                          <span className="block w-full" style={{ aspectRatio: ratio }} />
+                        )}
+                      </button>
+                      {characters ? (
+                        <CharacterActions
+                          item={item}
+                          locale={locale}
+                          refsFull={style.refs.length >= GUI_MAX_REFS}
+                          onReference={() => void makeReference(item).catch(onError)}
+                          onRun={(next) => generate({ mode: next, item })}
+                        />
+                      ) : item.guiMode === "ideas" || item.guiMode === "screen" || roblox ? (
+                        <button
+                          type="button"
+                          className="absolute right-1.5 top-1.5 rounded-md bg-background/85 p-1.5 shadow-sm transition-opacity disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                          title={t("guiUseRef", {}, locale)}
+                          aria-label={t("guiUseRef", {}, locale)}
+                          disabled={style.refs.length >= GUI_MAX_REFS}
+                          onClick={() => void makeReference(item).catch(onError)}
+                        >
+                          <Icon name="Star" className="size-4" />
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : null}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

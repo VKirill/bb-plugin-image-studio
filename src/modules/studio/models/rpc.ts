@@ -67,6 +67,8 @@ export const studioRunOutputSchema = z.object({
     .optional(),
   stackViewerPath: z.string().optional(),
   stackSlicesPath: z.string().optional(),
+  stackSlicesDataUri: z.string().optional(),
+  stackNormalsDataUri: z.string().optional(),
   warnings: z.array(z.string()).optional(),
 });
 export type StudioRunOutput = z.infer<typeof studioRunOutputSchema>;

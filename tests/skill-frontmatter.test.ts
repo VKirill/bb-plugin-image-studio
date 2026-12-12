@@ -152,7 +152,7 @@ test("SKILL.md covers every registered tool and CLI subcommand, keeps only the 5
 
   const server = readFileSync(join(ROOT, "server.ts"), "utf8");
   const agentToolsSrc = readFileSync(join(ROOT, "src/modules/agents/server/agent-tools.ts"), "utf8");
-  const app = readFileSync(join(ROOT, "app.tsx"), "utf8");
+  const settingsPanel = readFileSync(join(ROOT, "src/modules/settings/ui/settings-panel.tsx"), "utf8");
   const skillMd = readFileSync(join(ROOT, "skills/image-studio/SKILL.md"), "utf8");
 
   assert.ok(skillMd.trimEnd().split(/\r?\n/).length <= 45, "v2 SKILL.md router must be <= 45 lines");
@@ -164,7 +164,7 @@ test("SKILL.md covers every registered tool and CLI subcommand, keeps only the 5
 
   assert.match(agentToolsSrc, /if\s*\(!settings\.autoApproveGenerate\)\s*\{\s*let result;\s*try\s*\{\s*result\s*=\s*await bb\.ui\.requestInput/);
   assert.match(server, /if\s*\(typeof patch\.autoApproveGenerate === "boolean"\)\s*next\.autoApproveGenerate = patch\.autoApproveGenerate/);
-  assert.match(app, /saveSettings\(\{\s*autoApproveGenerate:\s*event\.target\.value === "on"\s*\}\)/);
+  assert.match(settingsPanel, /onSaveSettings\(\{\s*autoApproveGenerate:\s*event\.target\.value === "on"\s*\}\)/);
 
   const toolNames = [...server.matchAll(/bb\.agents\.registerTool\(\{\s*name:\s*"([^"]+)"/g)].map((m) => m[1]!);
   assert.deepEqual(toolNames, ["image_studio_generate", "image_studio_assets", "image_studio_model"]);

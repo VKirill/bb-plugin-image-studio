@@ -83,18 +83,18 @@ test("web-panel.tsx lists the site's jobs in a gallery", () => {
 });
 
 test("StudioPanel exposes preset aspect ratios (1:1, 16:9, 9:16, 4:5, 3:4, 4:3 + extra), resolution, and manual exactSize", () => {
-  const studioPanel = readFileSync(
-    new URL("../src/modules/studio/ui/studio-panel.tsx", import.meta.url),
+  const chatLayers = readFileSync(
+    new URL("../src/modules/studio/ui/chat-layers-mode.tsx", import.meta.url),
     "utf8",
   );
   for (const ratio of ["1:1", "16:9", "9:16", "4:5", "3:4", "4:3", "21:9", "4:1", "1:4", "8:1", "1:8"]) {
-    assert.match(studioPanel, new RegExp(`"${ratio}"`), `studio-panel exposes ${ratio}`);
+    assert.match(chatLayers, new RegExp(`"${ratio}"`), `chat-layers-mode exposes ${ratio}`);
   }
   for (const res of ["1K", "2K", "4K", "8K"]) {
-    assert.match(studioPanel, new RegExp(`"${res}"`), `studio-panel exposes ${res}`);
+    assert.match(chatLayers, new RegExp(`"${res}"`), `chat-layers-mode exposes ${res}`);
   }
-  assert.match(studioPanel, /aspectRatio !== "auto" \? \{ aspectRatio \} : \{\}/);
-  assert.match(studioPanel, /exactSize: exactSizeTrimmed/);
+  assert.match(chatLayers, /aspectRatio !== "auto" \? \{ aspectRatio \} : \{\}/);
+  assert.match(chatLayers, /exactSize: exactSizeTrimmed/);
   declared("studioAspectRatio");
   declared("studioAspectAuto");
   declared("studioAspectMore");
@@ -103,13 +103,31 @@ test("StudioPanel exposes preset aspect ratios (1:1, 16:9, 9:16, 4:5, 3:4, 4:3 +
   declared("studioClearExactSize");
 });
 
+test("PeoplePanel and SettingsPanel implement Pencil v2 screens 12 & 06", () => {
+  const peoplePanel = readFileSync(
+    new URL("../src/modules/people/ui/people-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  const settingsPanel = readFileSync(
+    new URL("../src/modules/settings/ui/settings-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(peoplePanel, /peopleMissingSlotsBtn/);
+  assert.match(peoplePanel, /peopleProfileParams/);
+  assert.doesNotMatch(peoplePanel, /\b(gender|weightKg|bodyType|bust)\b/);
+  assert.match(settingsPanel, /test_gateways/);
+  assert.match(settingsPanel, /settingsRoutingHeading/);
+  assert.match(app, /<PeoplePanel/);
+  assert.match(app, /<SettingsPanel/);
+});
+
 test("app.tsx Gallery quick bar enables aspect ratio picker and forwards aspectRatio", () => {
   assert.doesNotMatch(app, /showAspect=\{false\}/);
   assert.match(app, /api\.studio_run\(\{[\s\S]*?aspectRatio,/);
   assert.match(app, /api\.generate\(\{[\s\S]*?aspectRatio,/);
 });
 
-test("package.json is version 0.11.1", () => {
+test("package.json is version 0.12.0", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.11.1");
+  assert.equal(pkg.version, "0.12.0");
 });

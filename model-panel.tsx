@@ -82,6 +82,7 @@ export function ModelPanel({
   onConsumeInitialItemId,
   onError,
   onChanged,
+  onOpenInStudio,
 }: {
   api: RpcApi<typeof rpcContract>;
   projectId: string | null;
@@ -92,6 +93,7 @@ export function ModelPanel({
   onConsumeInitialItemId?: () => void;
   onError: (cause: unknown) => void;
   onChanged: () => void;
+  onOpenInStudio?: (item: { id: string; projectId: string; prompt: string; projectPath?: string | null }) => void;
 }) {
   const [styleId, setStyleId] = useState(styles[0]?.id ?? "");
   const [subTab, setSubTab] = useState<"runs" | "items">(initialItemId ? "items" : "runs");
@@ -124,6 +126,9 @@ export function ModelPanel({
   const [softText, setSoftText] = useState("");
   const [rigidText, setRigidText] = useState("");
   const [sideSeparate, setSideSeparate] = useState(true);
+  const [engine, setEngine] = useState<"nb3" | "muse">("nb3");
+  const [selectedTakeId, setSelectedTakeId] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<string>("compare");
 
   useEffect(() => {
     if ((!styleId || !styles.some((item) => item.id === styleId)) && !creating) setStyleId(styles[0]?.id ?? "");
@@ -155,6 +160,14 @@ export function ModelPanel({
       live = false;
     };
   }, [api, styleId, version, onError]);
+
+  useEffect(() => {
+    if (takes.length === 0) {
+      setSelectedTakeId(null);
+    } else if (!selectedTakeId || !takes.some((take) => take.id === selectedTakeId)) {
+      setSelectedTakeId(takes[0]?.id ?? null);
+    }
+  }, [takes, selectedTakeId]);
 
   useEffect(() => {
     if (!styleId || !selectedItemId) {
@@ -240,11 +253,28 @@ export function ModelPanel({
     );
   };
 
+  const selectedTake = takes.find((take) => take.id === selectedTakeId) ?? takes[0] ?? null;
+  const takeThumbs = selectedTake ? Object.entries(selectedTake.thumbs) : [];
+  const beforeThumb = selectedTake ? (selectedTake.thumbs.guide ?? takeThumbs[0]?.[1] ?? null) : null;
+  const afterThumb = selectedTake
+    ? (selectedTake.thumbs.color ?? selectedTake.thumbs.preview ?? takeThumbs[takeThumbs.length - 1]?.[1] ?? null)
+    : null;
+  const hasPbr = (take: ModelTakeWithThumbs) => take.mode === "texture-uv" && Boolean(take.thumbs.normal ?? take.thumbs.color);
+  const previewThumb = selectedTake && previewTab !== "compare" ? (selectedTake.thumbs[previewTab] ?? null) : null;
+
+  const openSelectedInStudio = () => {
+    if (!selectedTake || !onOpenInStudio) return;
+    onOpenInStudio({
+      id: selectedTake.id,
+      projectId: styleId,
+      prompt: selectedTake.prompt,
+      projectPath: selectedTake.folder,
+    });
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto box-border flex w-full max-w-5xl flex-col gap-4 px-4 pb-6 pt-3 md:px-5 md:pt-4">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-3 md:px-5 md:pt-4">
             <h1 className="mr-2 text-xl font-medium">{t("tabModel", {}, locale)}</h1>
             <ProjectPicker
               styles={styles}
@@ -267,16 +297,14 @@ export function ModelPanel({
                 type="button"
                 size="icon"
                 variant={settingsOpen ? "secondary" : "ghost"}
-                aria-label={t("guiStyleSettings", {}, locale)}
+                aria-label={t("assetsStyleEdit", {}, locale)}
                 aria-pressed={settingsOpen}
                 onClick={() => setSettingsOpen((open) => !open)}
               >
                 <Icon name="SlidersHorizontal" className="size-4" />
               </Button>
             ) : null}
-          </div>
-
-          <div className="flex gap-2 border-b border-border pb-2" role="tablist">
+            <div className="flex gap-1" role="tablist">
             <Button
               type="button"
               size="sm"
@@ -296,9 +324,11 @@ export function ModelPanel({
             >
               {t("modelSubTabItems", {}, locale)}
             </Button>
-          </div>
-
-          {styles.length === 0 && !creating ? (
+          
+            </div>
+      </div>
+      <div className="flex flex-col gap-4 px-4 pt-3 md:px-5">
+{styles.length === 0 && !creating ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
               {t("modelNoStyles", {}, locale)}
             </p>
@@ -358,9 +388,12 @@ export function ModelPanel({
             </div>
           ) : null}
 
-          {style && !creating ? (
-            subTab === "items" ? (
-              selectedItemId && activeItem ? (
+          
+      </div>
+      {style && !creating && subTab === "items" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto box-border flex w-full max-w-5xl flex-col gap-4 px-4 pb-6 pt-3 md:px-5 md:pt-4">
+              {selectedItemId && activeItem ? (
                 <div className="flex flex-col gap-4">
                   <div className="flex items-center gap-2">
                     <Button
@@ -561,65 +594,16 @@ export function ModelPanel({
                     );
                   })}
                 </ul>
-              )
-            ) : takes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("modelNoTakes", {}, locale)}</p>
-            ) : (
-              <ul className="flex flex-col gap-4">
-                {takes.map((take) => (
-                  <li key={take.id} className="rounded-lg border border-border p-3">
-                    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium">
-                        {take.mode === "texture-uv" ? t("modelTakeTextureUv", {}, locale) : t("modelTakeBlueprint", {}, locale)}
-                      </span>
-                      <span className="text-muted-foreground">{new Date(take.createdAt).toLocaleString(locale)}</span>
-                      {take.sideRegenerated ? (
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{t("modelSideRedrawn", {}, locale)}</span>
-                      ) : null}
-                    </div>
-                    <p className="mb-2 line-clamp-2 text-sm text-muted-foreground">{take.prompt}</p>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {Object.entries(take.thumbs).map(([key, thumb]) => (
-                        <figure key={key} className="overflow-hidden rounded-md bg-muted">
-                          <img
-                            src={`data:${thumb.mimeType};base64,${thumb.base64}`}
-                            alt={key}
-                            loading="lazy"
-                            className="block h-auto w-full"
-                          />
-                          <figcaption className="px-1 py-0.5 text-center text-[10px] text-muted-foreground">
-                            {t(THUMB_LABEL[key] ?? "modelThumbSheet", {}, locale)}
-                          </figcaption>
-                        </figure>
-                      ))}
-                    </div>
-                    {take.files.manifest ? (
-                      <p className="mt-2 break-all text-xs text-muted-foreground">
-                        {t("modelManifest", {}, locale)}: {take.files.manifest}
-                      </p>
-                    ) : take.files.views ? (
-                      <p className="mt-2 break-all text-xs text-muted-foreground">{take.files.views}</p>
-                    ) : null}
-                    {take.warnings.length > 0 ? (
-                      <p className="mt-2 text-xs text-destructive">
-                        {t("modelWarnings", {}, locale)}: {take.warnings.join("; ")}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )
-          ) : null}
+              )}
+          </div>
         </div>
-      </div>
-
-      <form
-        className="flex shrink-0 flex-col gap-2 border-t border-border bg-background p-2 md:p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          generate();
-        }}
-      >
+      ) : null}
+      {subTab !== "items" ? (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <form className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-b border-border p-4 lg:w-[400px] lg:border-b-0 lg:border-r" onSubmit={(event) => {
+            event.preventDefault();
+            generate();
+          }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1" role="group">
             {(["texture-uv", "blueprint"] as const).map((item) => (
@@ -699,6 +683,13 @@ export function ModelPanel({
               aria-label={t("modelConceptNote", {}, locale)}
               onChange={(event) => setConceptNote(event.target.value)}
             />
+            <label className="flex items-center gap-1.5 text-sm">
+              {t("modelEngineSelectLabel", {}, locale)}
+              <select className="h-8 rounded-md border border-input bg-background px-2" value={engine} onChange={(event) => setEngine(event.target.value as "nb3" | "muse")}>
+                <option value="nb3">{t("modelEngineNb3Option", {}, locale)}</option>
+                <option value="muse">{t("modelEngineMuseOption", {}, locale)}</option>
+              </select>
+            </label>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={pbrMaps} onChange={(event) => setPbrMaps(event.target.checked)} />
@@ -821,7 +812,152 @@ export function ModelPanel({
             {running > 0 ? t("modelGenerating", {}, locale) : t("modelGenerate", {}, locale)}
           </Button>
         </div>
-      </form>
+          </form>
+          <div className="min-h-0 flex flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                <div className="rounded-lg border border-border p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-medium">{t("modelCompareTitle", {}, locale)}</h2>
+                    {onOpenInStudio && selectedTake ? (
+                      <Button type="button" size="sm" variant="outline" onClick={openSelectedInStudio}>
+                        <Icon name="Eye" className="size-4" />
+                        {t("assetsOpenInStudio", {}, locale)}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {selectedTake ? (
+                    <div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <figure className="overflow-hidden rounded-md bg-muted">
+                          {beforeThumb ? (
+                            <img
+                              src={"data:" + beforeThumb.mimeType + ";base64," + beforeThumb.base64}
+                              alt={t("modelCompareBefore", {}, locale)}
+                              loading="lazy"
+                              className="block h-auto w-full"
+                            />
+                          ) : null}
+                          <figcaption className="px-1 py-0.5 text-center text-[10px] text-muted-foreground">
+                            {t("modelCompareBefore", {}, locale)}
+                          </figcaption>
+                        </figure>
+                        <figure className="overflow-hidden rounded-md bg-muted">
+                          {afterThumb ? (
+                            <img
+                              src={"data:" + afterThumb.mimeType + ";base64," + afterThumb.base64}
+                              alt={t("modelCompareAfter", {}, locale)}
+                              loading="lazy"
+                              className="block h-auto w-full"
+                            />
+                          ) : null}
+                          <figcaption className="px-1 py-0.5 text-center text-[10px] text-muted-foreground">
+                            {t("modelCompareAfter", {}, locale)}
+                          </figcaption>
+                        </figure>
+                      </div>
+                      {takeThumbs.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-1" role="tablist">
+                          <Button
+                            key="compare"
+                            type="button"
+                            size="sm"
+                            variant={previewTab === "compare" ? "secondary" : "ghost"}
+                            onClick={() => setPreviewTab("compare")}
+                          >
+                            {t("modelCompareTitle", {}, locale)}
+                          </Button>
+                          {takeThumbs.map(([key]) => (
+                            <Button
+                              key={key}
+                              type="button"
+                              size="sm"
+                              variant={previewTab === key ? "secondary" : "ghost"}
+                              onClick={() => setPreviewTab(key)}
+                            >
+                              {t(THUMB_LABEL[key] ?? "modelThumbSheet", {}, locale)}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+                      {previewThumb ? (
+                        <figure className="mt-2 overflow-hidden rounded-md bg-muted">
+                          <img
+                            src={"data:" + previewThumb.mimeType + ";base64," + previewThumb.base64}
+                            alt={previewTab}
+                            loading="lazy"
+                            className="block h-auto w-full"
+                          />
+                          <figcaption className="px-1 py-0.5 text-center text-[10px] text-muted-foreground">
+                            {t(THUMB_LABEL[previewTab] ?? "modelThumbSheet", {}, locale)}
+                          </figcaption>
+                        </figure>
+                      ) : null}
+                      <p className="mt-2 break-all text-xs text-muted-foreground">{selectedTake.folder}</p>
+                      {selectedTake.files.manifest ? (
+                        <p className="mt-1 break-all text-xs text-muted-foreground">
+                          {t("modelManifest", {}, locale)}: {selectedTake.files.manifest}
+                        </p>
+                      ) : selectedTake.files.views ? (
+                        <p className="mt-1 break-all text-xs text-muted-foreground">{selectedTake.files.views}</p>
+                      ) : null}
+                      {selectedTake.warnings.length > 0 ? (
+                        <p className="mt-1 text-xs text-destructive">
+                          {t("modelWarnings", {}, locale)}: {selectedTake.warnings.join("; ")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 rounded-md bg-muted/30 px-4 py-8 text-center">
+                      <Icon name="Layers" className="size-6 text-muted-foreground" />
+                      <p className="text-sm font-medium">{t("modelEmptyPreview", {}, locale)}</p>
+                      <p className="text-xs text-muted-foreground">{t("modelEmptyPreviewHint", {}, locale)}</p>
+                    </div>
+                  )}
+                </div>
+            </div>
+            {takes.length > 0 ? (
+              <div className="shrink-0 border-t border-border p-2">
+<ul className="flex gap-2 overflow-x-auto pb-1">
+                  {takes.map((take, index) => (
+                    <li key={take.id} className="min-w-[11rem] max-w-[11rem] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTakeId(take.id);
+                          setPreviewTab("compare");
+                        }}
+                        aria-pressed={selectedTakeId === take.id || (!selectedTakeId && index === 0)}
+                        className={
+                          selectedTakeId === take.id || (!selectedTakeId && index === 0)
+                            ? "flex w-full flex-col gap-1 rounded-lg border border-primary p-2 text-left ring-2 ring-primary"
+                            : "flex w-full flex-col gap-1 rounded-lg border border-border p-2 text-left hover:bg-muted/30"
+                        }
+                      >
+                        <span className="flex items-center justify-between gap-1 text-xs">
+                          <span className="font-medium">{"v" + (takes.length - index)}</span>
+                          {hasPbr(take) ? (
+                            <span title={t("modelPbrMaps", {}, locale)} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                              PBR
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          {take.mode === "texture-uv" ? t("modelTakeTextureUv", {}, locale) : t("modelTakeBlueprint", {}, locale)}
+                        </span>
+                        <span className="line-clamp-2 text-xs text-muted-foreground">{take.prompt}</span>
+                        <span className="text-[10px] text-muted-foreground">{new Date(take.createdAt).toLocaleString(locale)}</span>
+                        {take.sideRegenerated ? (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{t("modelSideRedrawn", {}, locale)}</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

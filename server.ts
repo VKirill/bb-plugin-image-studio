@@ -267,6 +267,32 @@ export const rpcContract = defineRpcContract({
   studio_run: { input: studioRunInputSchema, output: studioRunOutputSchema },
   studio_upscale: { input: studioUpscaleInputSchema, output: studioUpscaleOutputSchema },
   studio_parallax: { input: studioParallaxInputSchema, output: studioParallaxOutputSchema },
+  test_gateways: {
+    input: z.object({}).optional(),
+    output: z.object({
+      openlux: z.object({
+        configured: z.boolean(),
+        ok: z.boolean(),
+        status: z.number().int().optional(),
+        latencyMs: z.number().int().nonnegative(),
+        detail: z.string(),
+      }),
+      kie: z.object({
+        configured: z.boolean(),
+        ok: z.boolean(),
+        status: z.number().int().optional(),
+        latencyMs: z.number().int().nonnegative(),
+        detail: z.string(),
+      }),
+      fal: z.object({
+        configured: z.boolean(),
+        ok: z.boolean(),
+        status: z.number().int().optional(),
+        latencyMs: z.number().int().nonnegative(),
+        detail: z.string(),
+      }),
+    }),
+  },
 });
 type RpcHandlers = PluginRpcHandlers<typeof rpcContract>;
 
@@ -699,6 +725,65 @@ export default async function plugin(bb: BbPluginApi) {
   const studio_run: RpcHandlers["studio_run"] = (input) => trackJob(() => studioService.studioRun(input));
   const studio_upscale: RpcHandlers["studio_upscale"] = (input) => trackJob(() => studioService.studioUpscale(input));
   const studio_parallax: RpcHandlers["studio_parallax"] = (input) => trackJob(() => studioService.studioParallax(input));
+  const test_gateways: RpcHandlers["test_gateways"] = async () => {
+    const keys = await resolvedKeys();
+    const probeGateway = async (
+      key: string | null,
+      url: string,
+      headers: Record<string, string>,
+      acceptStatus: (code: number) => boolean,
+    ) => {
+      if (!key) {
+        return { configured: false, ok: false, latencyMs: 0, detail: "Key not configured" };
+      }
+      const started = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        const res = await fetch(url, { method: "GET", headers, signal: ctrl.signal });
+        const latencyMs = Math.max(0, Date.now() - started);
+        const ok = acceptStatus(res.status);
+        return {
+          configured: true,
+          ok,
+          status: res.status,
+          latencyMs,
+          detail: ok ? `HTTP ${res.status} (${latencyMs}ms)` : `HTTP ${res.status}`,
+        };
+      } catch (err) {
+        return {
+          configured: true,
+          ok: false,
+          latencyMs: Math.max(0, Date.now() - started),
+          detail: formatUnknownError(err),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const [openlux, kie, fal] = await Promise.all([
+      probeGateway(
+        keys.openlux,
+        "https://api.openlux.ai/v1/models",
+        { Authorization: `Bearer ${keys.openlux}` },
+        (code) => code >= 200 && code < 400,
+      ),
+      probeGateway(
+        keys.kie,
+        "https://api.kie.ai/api/v1/chat/credit",
+        { Authorization: `Bearer ${keys.kie}` },
+        (code) => code >= 200 && code < 400,
+      ),
+      probeGateway(
+        keys.fal,
+        "https://queue.fal.run/fal-ai/fast-sdxl/requests/00000000-0000-0000-0000-000000000000/status",
+        { Authorization: `Key ${keys.fal}` },
+        (code) => code !== 401 && code !== 403 && code < 500,
+      ),
+    ]);
+    return { openlux, kie, fal };
+  };
 
   bb.rpc.register(rpcContract, {
     snapshot,
@@ -731,6 +816,7 @@ export default async function plugin(bb: BbPluginApi) {
     studio_run,
     studio_upscale,
     studio_parallax,
+    test_gateways,
   });
 
   // ---- CLI & Agent Tools wiring ---------------------------------------------------
