@@ -127,7 +127,34 @@ test("app.tsx Gallery quick bar enables aspect ratio picker and forwards aspectR
   assert.match(app, /api\.generate\(\{[\s\S]*?aspectRatio,/);
 });
 
-test("package.json is version 0.12.1", () => {
+test("rpcApi strips explicit undefined properties so BB JSON RPC validation never fails", async () => {
+  const { rpcApi } = await import("../src/rpc-api.ts");
+  const seen: Array<{ method: string; arg: unknown }> = [];
+  const fakeClient = {
+    call: async (method: string, arg: unknown) => {
+      seen.push({ method, arg });
+      return { ok: true };
+    },
+  };
+  const api = rpcApi(fakeClient as never) as unknown as {
+    studio_run: (input: Record<string, unknown>) => Promise<unknown>;
+  };
+  await api.studio_run({
+    mode: "chat-layers",
+    prompt: "duck sticker",
+    projectId: undefined,
+    nested: { keep: 1, drop: undefined },
+  });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0]!.arg, {
+    mode: "chat-layers",
+    prompt: "duck sticker",
+    nested: { keep: 1 },
+  });
+  assert.equal("projectId" in (seen[0]!.arg as Record<string, unknown>), false);
+});
+
+test("package.json is version 0.12.2", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.12.1");
+  assert.equal(pkg.version, "0.12.2");
 });
