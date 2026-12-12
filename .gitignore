@@ -11,3 +11,5 @@ data.db-*
 .gitnexus/
 bb-plugin-image-generator/
 design/
+__pycache__/
+*.pyc

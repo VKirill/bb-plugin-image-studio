@@ -28,10 +28,29 @@ const SPRITE_STACK_PATH = fileURLToPath(new URL("../scripts/sprite_stack.py", im
 const PARALLAX_VIDEO_PATH = fileURLToPath(new URL("../scripts/parallax_video.py", import.meta.url));
 const HOST_TS_PATH = fileURLToPath(new URL("../host.ts", import.meta.url));
 
-test("blender/texture_uv.py compiles cleanly with python3 -m py_compile", () => {
+function findPython3(): string | null {
+  for (const bin of process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]) {
+    try {
+      const ver = execFileSync(bin, ["--version"], { encoding: "utf8", stdio: "pipe" });
+      if (/Python 3\./i.test(ver)) return bin;
+    } catch {
+      // try next binary
+    }
+  }
+  return null;
+}
+
+const normLf = (s: string) => s.replace(/\r\n/g, "\n");
+
+test("blender/texture_uv.py compiles cleanly with python3 -m py_compile", (t) => {
+  const py = findPython3();
+  if (!py) {
+    t.skip("Python 3 not installed on this host");
+    return;
+  }
   const pycacheDir = mkdtempSync(join(tmpdir(), "image-studio-pycompile-"));
   try {
-    execFileSync("python3", ["-m", "py_compile", TEXTURE_UV_PATH], {
+    execFileSync(py, ["-m", "py_compile", TEXTURE_UV_PATH], {
       env: { ...process.env, PYTHONPYCACHEPREFIX: pycacheDir },
       stdio: "pipe",
     });
@@ -41,8 +60,8 @@ test("blender/texture_uv.py compiles cleanly with python3 -m py_compile", () => 
 });
 
 test("src/blender-scripts.ts TEXTURE_UV_SCRIPT is synced byte-for-byte with blender/texture_uv.py", () => {
-  const disk = readFileSync(TEXTURE_UV_PATH, "utf8");
-  assert.equal(TEXTURE_UV_SCRIPT, disk);
+  const disk = normLf(readFileSync(TEXTURE_UV_PATH, "utf8"));
+  assert.equal(normLf(TEXTURE_UV_SCRIPT), disk);
   assert.match(disk, /--normal/);
   assert.match(disk, /--roughness/);
   assert.match(disk, /ShaderNodeNormalMap/);
@@ -53,14 +72,19 @@ test("src/blender-scripts.ts TEXTURE_UV_SCRIPT is synced byte-for-byte with blen
 });
 
 test("src/blender-scripts.ts SPRITE_STACK_SCRIPT and PARALLAX_VIDEO_SCRIPT match disk byte-for-byte", () => {
-  assert.equal(SPRITE_STACK_SCRIPT, readFileSync(SPRITE_STACK_PATH, "utf8"));
-  assert.equal(PARALLAX_VIDEO_SCRIPT, readFileSync(PARALLAX_VIDEO_PATH, "utf8"));
+  assert.equal(normLf(SPRITE_STACK_SCRIPT), normLf(readFileSync(SPRITE_STACK_PATH, "utf8")));
+  assert.equal(normLf(PARALLAX_VIDEO_SCRIPT), normLf(readFileSync(PARALLAX_VIDEO_PATH, "utf8")));
 });
 
-test("scripts/parallax_video.py compiles cleanly, honors FFMPEG_BIN, and reads PNG/JPEG/WebP dimensions", () => {
+test("scripts/parallax_video.py compiles cleanly, honors FFMPEG_BIN, and reads PNG/JPEG/WebP dimensions", (t) => {
+  const py = findPython3();
+  if (!py) {
+    t.skip("Python 3 not installed on this host");
+    return;
+  }
   const pycacheDir = mkdtempSync(join(tmpdir(), "image-studio-pycompile-parallax-"));
   try {
-    execFileSync("python3", ["-m", "py_compile", PARALLAX_VIDEO_PATH], {
+    execFileSync(py, ["-m", "py_compile", PARALLAX_VIDEO_PATH], {
       env: { ...process.env, PYTHONPYCACHEPREFIX: pycacheDir },
       stdio: "pipe",
     });
@@ -113,7 +137,7 @@ test("scripts/parallax_video.py compiles cleanly, honors FFMPEG_BIN, and reads P
     "    'vp8x': list(mod.read_image_size(vp8x)),",
     "  }))",
   ].join("\n");
-  const out = execFileSync("python3", ["-c", pyCheck, PARALLAX_VIDEO_PATH], { encoding: "utf8" });
+  const out = execFileSync(py, ["-c", pyCheck, PARALLAX_VIDEO_PATH], { encoding: "utf8" });
   const parsed = JSON.parse(out) as Record<string, unknown>;
   assert.equal(parsed.ffmpeg_matches, true);
   assert.deepEqual(parsed.png, [320, 180]);
@@ -137,7 +161,12 @@ test("host.ts avoids stdout pipe deadlock, uses Windows python fallback, and sta
   assert.match(hostSrc, /PARALLAX_VIDEO_SCRIPT/);
 });
 
-test("blender/texture_uv.py parse_apply_args parses backward-compatible and PBR --normal/--roughness flags", () => {
+test("blender/texture_uv.py parse_apply_args parses backward-compatible and PBR --normal/--roughness flags", (t) => {
+  const py = findPython3();
+  if (!py) {
+    t.skip("Python 3 not installed on this host");
+    return;
+  }
   const pyDriver = [
     "import ast, json, sys",
     "src = open(sys.argv[1], encoding='utf-8').read()",
@@ -155,7 +184,7 @@ test("blender/texture_uv.py parse_apply_args parses backward-compatible and PBR 
     "}",
     "print(json.dumps(cases))",
   ].join("\n");
-  const raw = execFileSync("python3", ["-c", pyDriver, TEXTURE_UV_PATH], { encoding: "utf8" });
+  const raw = execFileSync(py, ["-c", pyDriver, TEXTURE_UV_PATH], { encoding: "utf8" });
   const parsed = JSON.parse(raw) as Record<string, Array<string | null>>;
   assert.deepEqual(parsed.legacy, ["outDir", "color.png", null, null]);
   assert.deepEqual(parsed.normal_only, ["outDir", "color.png", "normal.png", null]);

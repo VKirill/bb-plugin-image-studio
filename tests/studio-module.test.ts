@@ -475,11 +475,28 @@ describe("architecture boundary & python CLI scripts", () => {
     }
   });
 
-  test("python scripts compile cleanly with python3 -m py_compile", () => {
+  const findPython3 = (): string | null => {
+    for (const bin of process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]) {
+      try {
+        const ver = execFileSync(bin, ["--version"], { encoding: "utf8", stdio: "pipe" });
+        if (/Python 3\./i.test(ver)) return bin;
+      } catch {
+        // try next binary
+      }
+    }
+    return null;
+  };
+
+  test("python scripts compile cleanly with python3 -m py_compile", (t) => {
+    const py = findPython3();
+    if (!py) {
+      t.skip("Python 3 not installed on this host");
+      return;
+    }
     const cacheDir = mkdtempSync(join(tmpdir(), "image-studio-pycache-"));
     try {
       execFileSync(
-        "python3",
+        py,
         [
           "-m",
           "py_compile",
@@ -496,14 +513,19 @@ describe("architecture boundary & python CLI scripts", () => {
     }
   });
 
-  test("python scripts print help cleanly", () => {
-    const stackHelp = execFileSync("python3", [resolve(REPO_ROOT, "scripts/sprite_stack.py"), "--help"], {
+  test("python scripts print help cleanly", (t) => {
+    const py = findPython3();
+    if (!py) {
+      t.skip("Python 3 not installed on this host");
+      return;
+    }
+    const stackHelp = execFileSync(py, [resolve(REPO_ROOT, "scripts/sprite_stack.py"), "--help"], {
       encoding: "utf8",
     });
     assert.match(stackHelp, /--slices/);
     assert.match(stackHelp, /--size/);
 
-    const parallaxHelp = execFileSync("python3", [resolve(REPO_ROOT, "scripts/parallax_video.py"), "--help"], {
+    const parallaxHelp = execFileSync(py, [resolve(REPO_ROOT, "scripts/parallax_video.py"), "--help"], {
       encoding: "utf8",
     });
     assert.match(parallaxHelp, /--layers/);
