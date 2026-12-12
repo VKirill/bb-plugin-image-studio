@@ -117,3 +117,21 @@ Use **only** for Roblox-specific storefront, monetization, and catalog formats (
 | `props` | `parts/*.png` on clean white | Clean inputs for image-to-3D |
 
 Roblox moderation ban across all modes: no URLs, handles, QR codes, prices, `"FREE"`, third-party brands, or suggestive content.
+
+---
+
+## 6. Concrete Agent Tool Examples (`image_studio_assets` & `image_studio_model`)
+
+```jsonc
+// Game UI element sheet on native transparent RGBA + sliced parts/*.png
+{ "tool": "image_studio_assets", "domain": "game-ui", "mode": "elements", "states": true, "prompt": "Play button \"PLAY\"; Shop button \"SHOP\"; HP bar; Gold coin icon; Inventory panel 4x3" }
+
+// 3D character A-pose front (empty hands; weapons go in separate equipment sheet!)
+{ "tool": "image_studio_assets", "domain": "character", "mode": "model", "body": "humanoid", "character": "fox-knight", "prompt": "Young fox knight in quilted leather doublet, light steel pauldrons, tall boots" }
+
+// 3D UV repaint with Nano Banana 3 (default) + Normal & Roughness PBR maps wired in Blender
+{ "tool": "image_studio_model", "mode": "texture-uv", "model": "assets/knight.glb", "pbr": true, "size": 2048, "prompt": "Hand-painted dark blued steel armor with warm gold edge wear and matte dark leather straps" }
+
+// 2.5D sprite-stack via host Python script (slices.png + normals.png + viewer.html)
+{ "tool": "image_studio_model", "mode": "sprite-stack", "sliceCount": 24, "voxelSize": 64, "prompt": "Medieval iron lantern glowing warm amber, crisp 32-bit pixel art" }
+```

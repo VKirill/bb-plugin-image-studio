@@ -12,10 +12,10 @@ Empirically verified on `gemini-nano-banana-3` (OpenLux `Discounted-Banana-1`, `
 | Aspect ratios (14) | `1:1, 16:9, 9:16, 4:3, 3:4, 2:3, 3:2, 4:5, 5:4, 1:4, 4:1, 1:8, 8:1, 21:9` | Same + `"auto"` | Same |
 | Thinking depth | `generationConfig.thinkingConfig.thinkingLevel`: `"MINIMAL" \| "MEDIUM" \| "HIGH"` *(Note: `"LOW"` returns HTTP 400!)* | Managed server-side | `input.thinking_level`: `"minimal" \| "medium" \| "high"` |
 | Hard mask inpaint | `parts[].imageMetadata.referenceType`: `"BASE_IMAGE"` + `"MASK"` (binary PNG: white=edit, black=keep) | `mask_url` (not with `transparent`) | `mask_url` / base + mask |
-| Layer decomposition | Prompt-driven on base endpoint (returns 3–6 parts) | `model: "nano-banana-3-layer-decomposition"` (`num_layers: 3..6`) | `google/nano-banana-3/layer-decomposition` |
+| Layer decomposition | Not native on OpenLux — **auto-routed**: generates base RGBA on OpenLux (`$0.0095`), then decomposes into 3–6 layers via `kie.ai` / `fal.ai` | `model: "nano-banana-3-layer-decomposition"` (`num_layers: 3..6`) | `google/nano-banana-3/layer-decomposition` |
 | Vector SVG layers | `imageConfig.task: "SVG_LAYERING"` (`parts[0]` = `image/svg+xml`, `parts[1]` = PNG) | Not exposed yet (use OpenLux or fal) | `google/nano-banana-3/svg-layering` |
-| Object cutout | Prompt-driven with `background: "TRANSPARENT"` | `model: "nano-banana-3-segment"` | `google/nano-banana-3/segment` |
-| Upscale | `task: "UPSCALE"` returns 503 on `Discounted-Banana-1` — **route upscale to `kie.ai` (`nano-banana-3-upscale`)** or prompt-restore at `2K`/`4K` | `model: "nano-banana-3-upscale"` (`2K`/`4K`/`8K`) | `imageSize` / upscale |
+| Object cutout | Prompt-driven with `background: "TRANSPARENT"` (`segment` task routes to `kie` / `fal`) | `model: "nano-banana-3-segment"` | `google/nano-banana-3/segment` |
+| Upscale | `task: "UPSCALE"` returns 503 on `Discounted-Banana-1` — **route upscale to `kie.ai` (`nano-banana-3-upscale`)** (fal rejects `upscale`) | `model: "nano-banana-3-upscale"` (`2K`/`4K`/`8K`) | Not supported (throws; use `kie`) |
 
 ### Verified Runtime Rules
 
@@ -132,3 +132,43 @@ Fully transparent RGBA background, wide empty margins between frames, no grid li
   - **From text prompt alone:** generates **true scalable vector paths** (`<polygon>`, `<path>`, `<rect>`) with semantic `<g id="...">` groups and live `<text>` nodes (`1.6–480 KB`).
   - **From an existing raster image:** decomposes into an **SVG container of stacked RGBA PNG layers** (`2.8–12.6 MB`, great for moving layers/shadows/text, NOT scalable vector paths — and exceeds 131K tokens on pixel art!).
 - Request clean flat vector geometry, explicit `#HEX` brand colors, and short quoted `"TEXT"` labels.
+
+---
+
+## 4. Concrete Agent Tool & CLI Examples (`image_studio_generate` / `bb image-studio gen`)
+
+```jsonc
+// 1. Native RGBA transparent sticker (9:16, 1K on OpenLux)
+{ "prompt": "Subject: cute yellow duck in a pastel mint hoodie, crisp sticker outline. Style: 2D vector illustration, even studio light. Constraints: zero floor, no cast shadow.", "aspectRatio": "9:16", "resolution": "1K", "transparent": true }
+
+// 2. Exact pixel banner (overrides aspectRatio & resolution)
+{ "prompt": "Subject: minimalist dark glass dashboard card with glowing cyan line graph. Style: flat editorial tech art.", "exactSize": "1200x630", "thinkingLevel": "medium" }
+
+// 3. Decompose into 3 aligned RGBA layers (auto-routes decomposition to kie/fal)
+{ "mode": "layers", "layerCount": 3, "transparent": true, "prompt": "Red ceramic mug on a weathered oak table beside a rain-streaked blue window. Layers: 1) window background, 2) oak table, 3) red mug." }
+
+// 4. Editable vector SVG logo (OpenLux SVG_LAYERING)
+{ "mode": "svg", "aspectRatio": "1:1", "prompt": "Minimalist geometric vector emblem of snow peaks and golden sun (#1E293B, #F59E0B) with crisp sans-serif title \"ALPINE\" below." }
+
+// 5. 2D 6-frame walk sprite strip + JSON atlas
+{ "mode": "sprites", "frames": 6, "viewpoint": "platformer", "action": "walk", "layout": "row", "prompt": "Cute red fox adventurer with teal scarf, 16-bit pixel art, facing right." }
+
+// 6. 2.5D voxel sprite-stack (2x2 ortho + slices.png + viewer.html)
+{ "mode": "sprite-stack", "sliceCount": 24, "voxelSize": 64, "prompt": "Wooden treasure chest with brass bands and iron lock, crisp 32-bit voxel pixel art." }
+
+// 7. 5-map PBR decal (Wave 1 Albedo + free Alpha Mask -> Wave 2 Normal/Depth/Roughness)
+{ "mode": "pbr", "resolution": "2K", "thinkingLevel": "high", "prompt": "Weathered carved stone rune emblem with moss in the cracks, top-down orthographic." }
+
+// 8. Upscale existing image (never use on pixel art!)
+{ "mode": "upscale", "images": ["path/to/output.png"], "resolution": "4K", "prompt": "Upscale to 4K preserving every detail." }
+```
+
+CLI equivalents (for scripts & batch):
+```bash
+bb image-studio gen "cute duck sticker in mint hoodie" --transparent --aspect 9:16 --resolution 1K
+bb image-studio gen "red mug on oak table" --mode layers --layers 3 --transparent
+bb image-studio gen "fox adventurer 16-bit pixel art" --mode sprites --frames 6 --viewpoint platformer --action walk
+bb image-studio gen "wooden treasure chest" --mode stack --slices 24 --size 64
+bb image-studio gen "mossy carved rune decal" --mode pbr --resolution 2K
+bb image-studio gen "geometric mountain badge" --mode svg
+```

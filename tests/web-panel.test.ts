@@ -158,7 +158,7 @@ test("rpcApi strips explicit undefined properties, array holes, and non-finite n
   assert.equal("badNum" in (seen[0]!.arg as Record<string, unknown>), false);
 });
 
-test("package.json is version 0.12.3", () => {
+test("package.json is version 0.12.4", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(pkg.version, "0.12.3");
+  assert.equal(pkg.version, "0.12.4");
 });

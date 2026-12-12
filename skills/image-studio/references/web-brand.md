@@ -54,3 +54,18 @@ Minimalist geometric vector [brand logo | web icon | emblem] for [brand/purpose]
 Clean flat layered vector shapes in [#HEX1] and [#HEX2] with [crisp geometric sans-serif title "BRAND" centered below | no text].
 Flat vector aesthetic, sharp polygons and clean curves, zero photorealistic noise or textures, suitable for editable SVG layers.
 ```
+
+---
+
+## 4. Concrete Agent Tool Examples
+
+```jsonc
+// Brand favicon bundle (.ico + 16/32/180/192/512 PNG + maskable + site.webmanifest)
+{ "tool": "image_studio_assets", "domain": "web", "mode": "favicon", "prompt": "Bold minimalist mountain peak emblem in cobalt blue and warm gold, no fine text" }
+
+// Landing page concept directions (4 flat edge-to-edge mockups)
+{ "tool": "image_studio_assets", "domain": "web", "mode": "ideas", "prompt": "Developer analytics SaaS landing page for \"MetricPulse\" with live latency chart hero" }
+
+// Editable semantic SVG logo via Studio SVG_LAYERING
+{ "tool": "image_studio_generate", "mode": "svg", "aspectRatio": "1:1", "prompt": "Minimalist geometric vector mark of overlapping waves (#0EA5E9, #0F172A) with \"WAVEFLOW\" below" }
+```
