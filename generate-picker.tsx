@@ -77,6 +77,7 @@ export function modelLabel(id: ModelId, locale: Locale): string {
   if (id === "nano-banana-2") return t("modelNano2", {}, locale);
   if (id === "nano-banana-2.1") return t("modelNano21", {}, locale);
   if (id === "nano-banana-pro") return t("modelNanoPro", {}, locale);
+  if (id === "muse-image-2") return t("modelMuse2", {}, locale);
   if (id === "gpt-image-2.5-flare") return t("modelGptFlare", {}, locale);
   if (id === "gpt-image-2.5-sunburst") return t("modelGptSunburst", {}, locale);
   if (id === "flux-2-pro") return t("modelFlux", {}, locale);

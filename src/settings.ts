@@ -11,6 +11,7 @@ export const settingsSchema = z.object({
   nanoBanana2: z.boolean(),
   nanoBanana21: z.boolean(),
   nanoBananaPro: z.boolean(),
+  museImage2: z.boolean(),
   museImage: z.boolean(),
   gptImage25Flare: z.boolean(),
   gptImage25Sunburst: z.boolean(),
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   nanoBanana2: true,
   nanoBanana21: true,
   nanoBananaPro: true,
+  museImage2: true,
   museImage: true,
   gptImage25Flare: false,
   gptImage25Sunburst: false,
@@ -76,6 +78,7 @@ export function mergeSettings(raw: unknown): StudioSettings {
     nanoBanana2: readBool(source, "nanoBanana2", DEFAULT_SETTINGS.nanoBanana2),
     nanoBanana21: readBool(source, "nanoBanana21", DEFAULT_SETTINGS.nanoBanana21),
     nanoBananaPro: readBool(source, "nanoBananaPro", DEFAULT_SETTINGS.nanoBananaPro),
+    museImage2: readBool(source, "museImage2", DEFAULT_SETTINGS.museImage2),
     museImage: readBool(source, "museImage", DEFAULT_SETTINGS.museImage),
     gptImage25Flare: readBool(
       source,

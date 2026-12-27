@@ -248,13 +248,13 @@ export function findSubcommand(
 
 export const CLI_USAGE = [
   "Usage:",
-  "  bb image-studio gen --prompt <text> [--model nano-banana-3|muse-image|qwen-image-2.1|…] [--gateway openlux|kie|fal]",
+  "  bb image-studio gen --prompt <text> [--model nano-banana-3|muse-image-2|muse-image|qwen-image-2.1|…] [--gateway openlux|kie|fal]",
   "                      [--transparent] [--thinking minimal|medium|high] [--exact-size WIDTHxHEIGHT]",
   "                      [--mode photo|chat-layers|svg|sprites-2d|sprite-stack|pbr-decals|upscale] [--mask <path>] [--svg] [--layers 3..6]",
   "                      [--profile <name>] [--refs auto|all|<slot,slot>] [--image <path|gallery id|url>]… [--aspect 1:1] [--resolution 1K|2K|4K|8K] [--count N] [--batch jobs.jsonl] [--seed N] [--json]",
   '  bb image-studio assets <game-ui|character|textures-vfx|roblox|web> --mode <mode> [--project <name>] [--items "…"] [--states] [--variants 1-4] [--image <path>]… --prompt <text> [--json]',
   "  bb image-studio model generate --mode texture-uv [--file <model.fbx|glb|blend>] [--item <id>] [--pbr] [--size 1024|2048] [--variants 1-4] [--image <concept|style>]… --prompt <style> [--json]",
-  "  bb image-studio model generate --mode blueprint [--image <concept>] [--item <id>] [--views front,side,back] [--blueprint-model nano-banana-3|nano-banana-2.1|muse-image] [--json]",
+  "  bb image-studio model generate --mode blueprint [--image <concept>] [--item <id>] [--views front,side,back] [--blueprint-model nano-banana-3|nano-banana-2.1|muse-image-2|muse-image] [--json]",
   "  bb image-studio model generate --mode sprite-stack [--image <ortho.png>] [--slices 8..64] [--size 16..256] --prompt <object> [--json]",
   "  bb image-studio model item list|create|show|attach|select|detach|export [--item <id>] [--step <step>] [--file <path>] [--run <dir>] [--entry <id>] [--scale <n>] [--select] [--json]",
   "  bb image-studio people list [--json]",

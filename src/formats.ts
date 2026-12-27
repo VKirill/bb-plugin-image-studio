@@ -19,6 +19,7 @@ export const MODEL_VALUES = [
   "nano-banana-2",
   "nano-banana-2.1",
   "nano-banana-pro",
+  "muse-image-2",
   "muse-image",
   "gpt-image-2.5-flare",
   "gpt-image-2.5-sunburst",

@@ -565,7 +565,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
     : Object.fromEntries(
         MODEL_IDS.map((id) => [
           id,
-          id === "nano-banana-3" || id === "nano-banana-2" || id === "nano-banana-2.1" || id === "nano-banana-pro" || id === "muse-image",
+          id === "nano-banana-3" || id === "nano-banana-2" || id === "nano-banana-2.1" || id === "nano-banana-pro" || id === "muse-image-2" || id === "muse-image",
         ]),
       );
   const onPickerChange = (next: PickerChoice) => {
@@ -831,7 +831,7 @@ function StudioPage({ initialView = "studio" }: { initialView?: Tab }) {
                           gateway: activeGateway,
                           profile: profileId || undefined,
                           aspectRatio,
-                          resolution: model === "muse-image" ? undefined : resolution,
+                          resolution: model === "muse-image" || model === "muse-image-2" ? undefined : resolution,
                         });
                   run
                     .then(() => {

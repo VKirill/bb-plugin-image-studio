@@ -6,7 +6,7 @@ import { CLOTHED_COUNTERPART, SLOT_IDS, isFaceSlot, isNudeSlot, modelAllowsNude,
  * Sources:
  * - kie.ai: docs.kie.ai `maxItems` of the model's image field. nano-banana-2 10, nano-banana-2-1 10, nano-banana-pro 8,
  *   seedream/5-pro 10, flux-2/pro 8, grok-imagine 5 (1-5), gpt-image-2-5 16, qwen2-1 10.
- * - fal.ai: fal model pages. muse-image 10 ("between 1 and 10"), seedream v5 pro 10, grok-imagine 5.
+ * - fal.ai: fal model pages. muse-image / muse-image-2 10 ("between 1 and 10"), seedream v5 pro 10, grok-imagine 5.
  *   The fal pages for Nano Banana (2, 2.1), FLUX.2 and GPT Image state no cap: Nano Banana uses Google's 14,
  *   FLUX.2 uses 8 like kie, GPT Image uses 16 like kie.
  * - Wan 2.7: kie `input_urls` max 9 (docs.kie.ai/market/wan/2-7-image); fal edit `image_urls` 1-4 (fal.ai/models/fal-ai/wan/v2.7/edit).
@@ -18,6 +18,7 @@ export const REF_LIMITS: Record<ModelId, Record<GatewayId, number>> = {
   "nano-banana-2": { openlux: 14, kie: 10, fal: 14 },
   "nano-banana-2.1": { openlux: 14, kie: 10, fal: 14 },
   "nano-banana-pro": { openlux: 14, kie: 8, fal: 14 },
+  "muse-image-2": { openlux: 10, kie: 10, fal: 10 },
   "muse-image": { openlux: 10, kie: 10, fal: 10 },
   "gpt-image-2.5-flare": { openlux: 16, kie: 16, fal: 16 },
   "gpt-image-2.5-sunburst": { openlux: 16, kie: 16, fal: 16 },

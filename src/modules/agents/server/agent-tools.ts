@@ -131,7 +131,7 @@ export const imageStudioModelParamsSchema = z
     soft: z.array(z.string().min(1)).optional(),
     rigid: z.array(z.string().min(1)).optional(),
     sideSeparate: z.boolean().optional(),
-    blueprintModel: z.enum(["nano-banana-3", "nano-banana-2.1", "nano-banana-2", "muse-image"]).optional(),
+    blueprintModel: z.enum(["nano-banana-3", "nano-banana-2.1", "nano-banana-2", "muse-image-2", "muse-image"]).optional(),
     resolution: z.enum(["1K", "2K"]).optional(),
     gateway: z.enum(["openlux", "kie", "fal"]).optional(),
     guideFix: z.enum(["on", "off"]).optional(),

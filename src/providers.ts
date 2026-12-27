@@ -888,6 +888,7 @@ export async function falGenerate(
     effectiveEndpoint.includes("seedream") ||
     effectiveEndpoint.includes("grok-imagine") ||
     effectiveEndpoint.includes("/wan/");
+  const muse2 = effectiveEndpoint === "meta/muse-image-2" || effectiveEndpoint === "meta/muse-image-2/edit";
   if (gpt25) {
     input.image_size = presetImageSize(job.aspectRatio);
     input.quality = gpt25Quality(job.resolution);
@@ -896,7 +897,12 @@ export async function falGenerate(
     input.image_size = presetImageSize(job.aspectRatio);
   } else {
     input.num_images = 1;
-    if (job.aspectRatio) input.aspect_ratio = job.aspectRatio;
+    const exactMatch = muse2 && job.exactSize ? /^(\d+)\s*[x×]\s*(\d+)$/i.exec(job.exactSize.trim()) : null;
+    if (exactMatch) {
+      input.image_size = { width: Number(exactMatch[1]), height: Number(exactMatch[2]) };
+    } else if (job.aspectRatio) {
+      input.aspect_ratio = job.aspectRatio;
+    }
     if (job.resolution && !effectiveEndpoint.startsWith("meta/")) input.resolution = job.resolution;
   }
   if (nb3) {
@@ -917,7 +923,7 @@ export async function falGenerate(
   if (job.referenceDataUris.length > 0) {
     input.image_urls = job.referenceDataUris;
   }
-  if (job.seed !== undefined) input.seed = job.seed;
+  if (job.seed !== undefined && !effectiveEndpoint.startsWith("meta/")) input.seed = job.seed;
 
   // fal bills a finished request, and a request refused at submit was never queued: 429 and gateway errors are safe to repeat.
   const submitted = await retryWhile(

@@ -3,6 +3,7 @@ export const MODEL_IDS = [
   "nano-banana-2",
   "nano-banana-2.1",
   "nano-banana-pro",
+  "muse-image-2",
   "muse-image",
   "gpt-image-2.5-flare",
   "gpt-image-2.5-sunburst",
@@ -24,6 +25,7 @@ export type ModelSettingKey =
   | "nanoBanana2"
   | "nanoBanana21"
   | "nanoBananaPro"
+  | "museImage2"
   | "museImage"
   | "gptImage25Flare"
   | "gptImage25Sunburst"
@@ -38,6 +40,7 @@ export const MODEL_SETTING: Record<ModelId, ModelSettingKey> = {
   "nano-banana-2": "nanoBanana2",
   "nano-banana-2.1": "nanoBanana21",
   "nano-banana-pro": "nanoBananaPro",
+  "muse-image-2": "museImage2",
   "muse-image": "museImage",
   "gpt-image-2.5-flare": "gptImage25Flare",
   "gpt-image-2.5-sunburst": "gptImage25Sunburst",
@@ -58,6 +61,7 @@ export const FAL_ENDPOINTS: Partial<Record<ModelId, { generate: string; edit: st
   "nano-banana-2": { generate: "fal-ai/nano-banana-2", edit: "fal-ai/nano-banana-2/edit" },
   "nano-banana-2.1": { generate: "google/nano-banana-2.1", edit: "google/nano-banana-2.1/edit" },
   "nano-banana-pro": { generate: "fal-ai/nano-banana-pro", edit: "fal-ai/nano-banana-pro/edit" },
+  "muse-image-2": { generate: "meta/muse-image-2", edit: "meta/muse-image-2/edit" },
   "muse-image": { generate: "meta/muse-image/text-to-image", edit: "meta/muse-image/edit" },
   "gpt-image-2.5-flare": {
     generate: "openai/gpt-image-2.5/flare/text-to-image",
@@ -129,6 +133,7 @@ const MODEL_ALIASES: Record<ModelId, string[]> = {
   "nano-banana-2": ["nb2", "banana 2", "nano banana", "gemini"],
   "nano-banana-2.1": ["nb 2.1", "nb2.1", "nb21", "banana 2.1", "nano banana 2.1", "nano-banana-2-1", "gemini"],
   "nano-banana-pro": ["nbpro", "banana pro", "nano banana pro"],
+  "muse-image-2": ["muse 2", "muse2", "muse-2", "muse image 2", "meta muse 2", "meta muse"],
   "muse-image": ["muse", "meta muse"],
   "gpt-image-2.5-flare": [
     "gpt",
@@ -228,6 +233,17 @@ export function parseModel(value: string | undefined): ModelId | null {
   }
   if (id === "nano-banana-2" || id === "nanobanana2" || id === "nb2") return "nano-banana-2";
   if (id === "nano-banana-pro" || id === "nanobananapro" || id === "nbpro") return "nano-banana-pro";
+  if (
+    id === "muse-image-2" ||
+    id === "muse-2" ||
+    id === "muse2" ||
+    id === "muse 2" ||
+    id === "muse image 2" ||
+    id === "meta muse 2" ||
+    id === "meta/muse-image-2"
+  ) {
+    return "muse-image-2";
+  }
   if (id === "muse-image" || id === "muse" || id === "muse-mage") return "muse-image";
   if (
     id === "gpt-image-2.5-flare" ||

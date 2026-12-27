@@ -326,7 +326,7 @@ export function itemSummary(item: Item): string {
 export function priceFor(model: string, gateway: string, resolution?: string): number | null {
   const m = model.trim().toLowerCase();
   const g = gateway.trim().toLowerCase();
-  if ((m === "muse-image" || m === "muse") && g === "fal") return 0.01;
+  if ((m === "muse-image" || m === "muse-image-2" || m === "muse") && g === "fal") return 0.01;
   if (m === "nano-banana-2.1" && g === "kie" && (resolution === undefined || resolution === "1K")) return 0.02;
   return null;
 }

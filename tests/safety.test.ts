@@ -39,13 +39,15 @@ test("fal: which endpoints get which safety field (schema-checked)", () => {
   // Muse has no safety field: nothing is sent.
   assert.deepEqual(falSafetyFields("meta/muse-image/text-to-image"), {});
   assert.deepEqual(falSafetyFields("meta/muse-image/edit"), {});
+  assert.deepEqual(falSafetyFields("meta/muse-image-2"), {});
+  assert.deepEqual(falSafetyFields("meta/muse-image-2/edit"), {});
   assert.deepEqual(falSafetyFields("someone/new-model"), {});
   // Every configured fal endpoint is covered by a deliberate rule (or is Muse).
   for (const id of MODEL_IDS) {
     const endpoints = FAL_ENDPOINTS[id];
     if (!endpoints) continue;
     const fields = falSafetyFields(endpoints.generate);
-    assert.equal(Object.keys(fields).length > 0, id !== "muse-image", id);
+    assert.equal(Object.keys(fields).length > 0, id !== "muse-image" && id !== "muse-image-2", id);
   }
 });
 
@@ -68,6 +70,10 @@ test("fal payloads carry exactly the fields the endpoint takes", async () => {
   assert.equal(flux.enable_safety_checker, false);
   const muse = await payload("meta/muse-image/text-to-image");
   for (const key of ["safety_tolerance", "enable_safety_checker", "enable_prompt_expansion"]) assert.equal(key in muse, false, key);
+  const muse2 = await payload("meta/muse-image-2");
+  for (const key of ["safety_tolerance", "enable_safety_checker", "enable_prompt_expansion", "resolution", "seed"]) {
+    assert.equal(key in muse2, false, key);
+  }
   const seedream = await payload("bytedance/seedream/v5/pro/text-to-image");
   assert.equal(seedream.enable_safety_checker, false);
   assert.equal("enable_prompt_expansion" in seedream, false);
@@ -157,4 +163,50 @@ test("Wan 2.7: aliases, endpoints, caps, routing, default on", () => {
   const base = { requestedModel: "wan", defaultGateway: "kie" as const, hasFalKey: true, hasKieKey: true, enabled };
   assert.deepEqual(resolveRoute(base), { ok: true, model: "wan-2.7", gateway: "kie" });
   assert.deepEqual(resolveRoute({ ...base, requestedGateway: "fal" }), { ok: true, model: "wan-2.7", gateway: "fal" });
+});
+
+test("Muse Image 2 on fal: payload fields, exactSize image_size, edit image_urls, no seed/resolution, default on", async () => {
+  async function capture(
+    endpoint: string,
+    job: { prompt: string; aspectRatio?: string; resolution?: string; exactSize?: string; seed?: number; referenceDataUris: string[] },
+  ): Promise<Record<string, unknown>> {
+    let body = "";
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      body = String(init?.body ?? "");
+      return new Response(JSON.stringify({ detail: "stop" }), { status: 422, headers: { "Content-Type": "application/json" } });
+    };
+    await assert.rejects(() => falGenerate("k", endpoint, job, fetchImpl));
+    return JSON.parse(body) as Record<string, unknown>;
+  }
+
+  const t2i = await capture("meta/muse-image-2", {
+    prompt: "coastal poster",
+    aspectRatio: "16:9",
+    resolution: "2K",
+    seed: 42,
+    referenceDataUris: [],
+  });
+  assert.equal(t2i.prompt, "coastal poster");
+  assert.equal(t2i.aspect_ratio, "16:9");
+  assert.equal(t2i.num_images, 1);
+  assert.equal(t2i.output_format, "png");
+  assert.equal("resolution" in t2i, false);
+  assert.equal("seed" in t2i, false);
+  assert.equal("image_size" in t2i, false);
+  assert.equal("image_urls" in t2i, false);
+
+  const exact = await capture("meta/muse-image-2/edit", {
+    prompt: "keep framing",
+    aspectRatio: "16:9",
+    exactSize: "1200x800",
+    referenceDataUris: ["data:image/png;base64,AAAA"],
+  });
+  assert.deepEqual(exact.image_size, { width: 1200, height: 800 });
+  assert.equal("aspect_ratio" in exact, false);
+  assert.deepEqual(exact.image_urls, ["data:image/png;base64,AAAA"]);
+
+  assert.equal(DEFAULT_SETTINGS.museImage2, true);
+  assert.equal(mergeSettings({}).museImage2, true);
+  assert.equal(mergeSettings({ museImage2: false }).museImage2, false);
+  assert.equal(enabledFromSettings(DEFAULT_SETTINGS)["muse-image-2"], true);
 });

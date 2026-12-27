@@ -59,6 +59,7 @@ const MODEL_CAPS: Record<ModelId, string> = {
   "nano-banana-2": "Generate · Edit · Multi-ref",
   "nano-banana-2.1": "Generate · Edit · Multi-ref",
   "nano-banana-pro": "Generate · Edit · Multi-ref · Pro detail",
+  "muse-image-2": "Generate · Edit · up to 10 refs",
   "muse-image": "Generate · Edit",
   "gpt-image-2.5-flare": "Generate · Edit · HD",
   "gpt-image-2.5-sunburst": "Generate · Edit · HD",

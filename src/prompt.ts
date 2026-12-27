@@ -122,7 +122,7 @@ export function composePrompt(input: {
     }
   }
 
-  if (input.model === "muse-image") {
+  if (input.model === "muse-image" || input.model === "muse-image-2") {
     blocks.push(
       "Follow the instruction literally. For a new scene name objects, materials, lighting, and any on-image text exactly. For an edit, change only what the user asked for and keep unmentioned details stable.",
     );

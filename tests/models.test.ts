@@ -22,6 +22,7 @@ function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
     "nano-banana-2": true,
     "nano-banana-2.1": true,
     "nano-banana-pro": true,
+    "muse-image-2": true,
     "muse-image": true,
     "gpt-image-2.5-flare": false,
     "gpt-image-2.5-sunburst": false,
@@ -309,4 +310,79 @@ test("nano-banana-3 routes openlux -> kie -> fal and muse-image routes openlux -
     }),
     { ok: true, model: "nano-banana-2", gateway: "kie" },
   );
+});
+
+test("muse image 2: aliases, fal-only endpoints, catalog search, and routing", () => {
+  for (const alias of [
+    "muse-image-2",
+    "muse-2",
+    "muse2",
+    "Muse 2",
+    "Muse Image 2",
+    "meta muse 2",
+    "meta/muse-image-2",
+  ]) {
+    assert.equal(parseModel(alias), "muse-image-2", alias);
+  }
+  assert.equal(parseModel("muse"), "muse-image");
+  assert.equal(parseModel("muse-image"), "muse-image");
+  assert.deepEqual(FAL_ENDPOINTS["muse-image-2"], {
+    generate: "meta/muse-image-2",
+    edit: "meta/muse-image-2/edit",
+  });
+  assert.equal(OPENLUX_MODELS["muse-image-2"], undefined);
+  assert.equal(KIE_MODELS["muse-image-2"], undefined);
+  assert.deepEqual(modelAllowedGateways("muse-image-2"), ["fal"]);
+  assert.equal(modelFalOnly("muse-image-2"), true);
+  assert.equal(modelKieOnly("muse-image-2"), false);
+  assert.deepEqual(filterModelCatalog("muse 2", (id) => id), ["muse-image-2"]);
+
+  for (const defaultGateway of ["openlux", "kie", "fal"] as const) {
+    assert.deepEqual(
+      resolveRoute({
+        requestedModel: "muse-image-2",
+        enabled: enabledAll,
+        defaultGateway,
+        hasOpenluxKey: true,
+        hasKieKey: true,
+        hasFalKey: true,
+      }),
+      { ok: true, model: "muse-image-2", gateway: "fal" },
+      defaultGateway,
+    );
+  }
+
+  for (const requestedGateway of ["openlux", "kie"] as const) {
+    const rejected = resolveRoute({
+      requestedModel: "muse-image-2",
+      requestedGateway,
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      hasOpenluxKey: true,
+      hasKieKey: true,
+      hasFalKey: true,
+    });
+    assert.equal(rejected.ok, false, requestedGateway);
+    if (!rejected.ok) assert.match(rejected.error, /fal\.ai only/);
+  }
+
+  const missingKey = resolveRoute({
+    requestedModel: "muse-image-2",
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    hasOpenluxKey: true,
+    hasKieKey: true,
+    hasFalKey: false,
+  });
+  assert.equal(missingKey.ok, false);
+  if (!missingKey.ok) assert.match(missingKey.error, /fal\.ai key is missing/);
+
+  const disabled = resolveRoute({
+    requestedModel: "muse-image-2",
+    enabled: enabled({ "muse-image-2": false }),
+    defaultGateway: "fal",
+    hasFalKey: true,
+    hasKieKey: true,
+  });
+  assert.equal(disabled.ok, false);
 });

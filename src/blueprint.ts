@@ -108,7 +108,7 @@ function clayStylePhrase(style: BlueprintStyle): string {
     : "flat grey clay with a visible black quad wireframe";
 }
 
-export const BLUEPRINT_MODELS = ["nano-banana-2.1", "nano-banana-2-lite", "muse-image"] as const;
+export const BLUEPRINT_MODELS = ["nano-banana-2.1", "nano-banana-2-lite", "muse-image-2", "muse-image"] as const;
 export type BlueprintModel = (typeof BLUEPRINT_MODELS)[number];
 export const DEFAULT_BLUEPRINT_MODEL: BlueprintModel = "nano-banana-2.1";
 

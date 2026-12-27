@@ -3,7 +3,7 @@
 [![BB Compatibility](https://img.shields.io/badge/BB-%3E%3D0.43-blue.svg)](https://getbb.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Generate and edit project images in BB through **OpenLux**, [kie.ai](https://kie.ai/), and [fal.ai](https://fal.ai/) with **Nano Banana 3**, **Muse Image**, **Qwen Image 2.1**, **Wan 2.7**, and optional models — featuring an interactive **Studio** (native RGBA transparency, layer decomposition, vector SVG, 2D sprites, 2.5D sprite-stacking, PBR decals), unified **Assets** (Games, 3D UV+PBR, Web), and **photo-first People profiles**.
+Generate and edit project images in BB through **OpenLux**, [kie.ai](https://kie.ai/), and [fal.ai](https://fal.ai/) with **Nano Banana 3**, **Muse Image 2**, **Muse Image**, **Qwen Image 2.1**, **Wan 2.7**, and optional models — featuring an interactive **Studio** (native RGBA transparency, layer decomposition, vector SVG, 2D sprites, 2.5D sprite-stacking, PBR decals), unified **Assets** (Games, 3D UV+PBR, Web), and **photo-first People profiles**.
 
 [Русский](README.ru.md) · [Releases](https://github.com/VKirill/bb-plugin-image-studio/releases)
 
@@ -55,6 +55,7 @@ CLI (scripts, terminals, batch jobs, and automated workers):
 ```sh
 bb image-studio gen --prompt "…"
 bb image-studio gen --prompt "…" --gateway openlux
+bb image-studio gen --prompt "…" --model muse-image-2
 bb image-studio gen --prompt "…" --model muse-image
 bb image-studio gen --prompt "…" --profile Vika --refs auto
 bb image-studio people list --json
@@ -65,7 +66,7 @@ bb image-studio model --mode texture-uv --model prop.glb --prompt "…" --pbr
 bb image-studio models --json
 ```
 
-All provider calls share one concurrency queue (**Settings > Parallel generations**, default 8, range 1–10) with automatic retry/backoff on 429 and 5xx. **Nano Banana 3** and **Muse Image** default to **OpenLux** with automatic fallback (`kie` → `fal` for Nano Banana 3; `fal` only for Muse Image). **Qwen Image 2.1** runs on `kie.ai` only. Exit code `75` means a plugin reload interrupted the run before saving: rerun the command once.
+All provider calls share one concurrency queue (**Settings > Parallel generations**, default 8, range 1–10) with automatic retry/backoff on 429 and 5xx. **Nano Banana 3** and **Muse Image** default to **OpenLux** with automatic fallback (`kie` → `fal` for Nano Banana 3; `fal` only for Muse Image). **Muse Image 2** runs on `fal.ai` only. **Qwen Image 2.1** runs on `kie.ai` only. Exit code `75` means a plugin reload interrupted the run before saving: rerun the command once.
 
 ## Reference Selection
 

@@ -865,7 +865,7 @@ export function createModelRunner(deps: ModelRunnerDeps) {
 
     const rawModelChoice = input.blueprintModel?.trim() || "nano-banana-2.1";
     const selectedModel = rawModelChoice === "nano-banana-2-lite" ? "nano-banana-2" : rawModelChoice;
-    const isMuse = selectedModel === "muse-image" || selectedModel === MODEL_MUSE;
+    const isMuse = selectedModel === "muse-image" || selectedModel === "muse-image-2" || selectedModel === MODEL_MUSE;
     const resolution = input.resolution ?? (isMuse ? undefined : "1K");
     const sideSeparate = input.sideSeparate ?? (isMuse ? true : false);
 

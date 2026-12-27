@@ -61,20 +61,22 @@ test("banana sends the scene, not agent clause instructions", () => {
 });
 
 test("muse prompt asks to change only what was requested", () => {
-  const prompt = composePrompt({
-    userPrompt: "office portrait in a navy suit",
-    model: "muse-image",
-    profile: {
-      name: "Kirill",
-      heightCm: 182,
-      photoCount: 1,
-    },
-  });
-  assert.match(prompt, /same face/);
-  assert.match(prompt, /182 cm tall for scene scale/);
-  assert.match(prompt, /change only what the user asked/);
-  assert.match(prompt, /navy suit/);
-  assert.doesNotMatch(prompt, BIO_LEAK_PATTERN);
+  for (const model of ["muse-image", "muse-image-2"] as const) {
+    const prompt = composePrompt({
+      userPrompt: "office portrait in a navy suit",
+      model,
+      profile: {
+        name: "Kirill",
+        heightCm: 182,
+        photoCount: 1,
+      },
+    });
+    assert.match(prompt, /same face/);
+    assert.match(prompt, /182 cm tall for scene scale/);
+    assert.match(prompt, /change only what the user asked/);
+    assert.match(prompt, /navy suit/);
+    assert.doesNotMatch(prompt, BIO_LEAK_PATTERN);
+  }
 });
 
 test("hands reference uses clean gender-neutral hands and nails wording", () => {

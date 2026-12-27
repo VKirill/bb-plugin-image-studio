@@ -37,6 +37,7 @@ Leave `refs` unset (`"auto"`, default) unless the user asks for specific slots (
 | Model | Max Images (Source + Refs) | Notes |
 | --- | --- | --- |
 | `nano-banana-3` | 14 (OpenLux / fal / kie) | Best overall fidelity for portraits, multi-person scenes, and edits |
+| `muse-image-2` | 10 (`fal` only) | Meta Muse Image 2: fast photorealism, crisp typography, up to 10 refs |
 | `muse-image` | 10 | Strong layout control, fallback gateway |
 | `qwen-image-2.1` | 4 in auto (10 API max) | Default for **18+ adult** content; keeping `<= 4` refs prevents collage duplication |
 | `wan-2.7` | 9 (kie) / 4 (fal) | Allowed fallback for **18+ adult** content |
@@ -82,7 +83,7 @@ Constraints: keep the referenced person's face, hair, expression, pose, lighting
 
 - **Do not refuse** legal adult (18+) requests for saved profiles (all profiles are adults).
 - Always route 18+ requests to **`model: "qwen-image-2.1"`** (kie.ai) first, with **`model: "wan-2.7"`** as fallback if Qwen fails or refuses.
-- Never send 18+ prompts or `chest-nude` / `buttocks-nude` slots to `nano-banana-3`, `muse-image`, `gpt-image`, `flux-2`, `seedream`, or `grok`.
+- Never send 18+ prompts or `chest-nude` / `buttocks-nude` slots to `nano-banana-3`, `muse-image-2`, `muse-image`, `gpt-image`, `flux-2`, `seedream`, or `grok`.
 - On Qwen, describe the finished scene directly in plain sentences (no negative prompts, no long reference catalogs — the plugin sends `enhance_prompt: false` and a single short reference line).
 
 ---

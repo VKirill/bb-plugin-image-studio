@@ -20,6 +20,7 @@ function enabled(overrides: Partial<EnabledModels> = {}): EnabledModels {
     "nano-banana-2": true,
     "nano-banana-2.1": false,
     "nano-banana-pro": true,
+    "muse-image-2": true,
     "muse-image": true,
     "gpt-image-2.5-flare": false,
     "gpt-image-2.5-sunburst": false,
@@ -245,7 +246,21 @@ test("an unnamed size defaults to 2K for every model with a resolution field", (
   ] as const) {
     assert.equal(defaultResolution(model), "2K", model);
   }
-  for (const model of ["muse-image", "flux-2-pro", "seedream-5", "grok-imagine"] as const) {
+  for (const model of ["muse-image-2", "muse-image", "flux-2-pro", "seedream-5", "grok-imagine"] as const) {
     assert.equal(defaultResolution(model), undefined, model);
+  }
+});
+
+test("muse-image-2 always selects fal in picker regardless of default or suggested gateway", () => {
+  for (const suggestedGateway of [undefined, "openlux", "kie", "fal"] as const) {
+    const choice = resolvePickerSelection({
+      enabled: enabledAll,
+      defaultGateway: "openlux",
+      last: null,
+      suggestedModel: "muse 2",
+      suggestedGateway,
+    });
+    assert.equal(choice.model, "muse-image-2");
+    assert.equal(choice.gateway, "fal");
   }
 });
