@@ -7,7 +7,7 @@
  *   (including svg-layering/segment/layer-decomposition), nano-banana-pro;
  *   flux-2-pro has both, its scale is 1..5. meta/muse-image and meta/muse-image-2 have no safety field at all.
  * - kie docs (docs.kie.ai/market/...): `nsfw_checker` on qwen2-1, seedream 5-pro, flux-2 pro, grok-imagine,
- *   wan 2.7 image. None on nano-banana-2 / 2-1 / 3 / pro or gpt-image-2-5.
+ *   wan 2.7 image. None on nano-banana-2 / 2-1 / 3 / pro, muse/image-2-0, or gpt-image-2-5.
  * Provider-side model filters (Google's own, fal's content checker on Muse) are not controlled by any field.
  */
 

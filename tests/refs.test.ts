@@ -21,6 +21,7 @@ test("every model has a reference cap on all gateways", () => {
   assert.equal(refLimit("seedream-5", "kie"), 10);
   assert.equal(refLimit("flux-2-pro", "kie"), 8);
   assert.equal(refLimit("gpt-image-2.5-flare", "kie"), 16);
+  assert.equal(refLimit("muse-image-2", "kie"), 10);
   assert.equal(refLimit("muse-image-2", "fal"), 10);
   assert.equal(refLimit("muse-image", "openlux"), 10);
   assert.equal(refLimit("muse-image", "fal"), 10);

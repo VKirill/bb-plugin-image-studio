@@ -40,7 +40,7 @@ export type ProviderJob = {
   referenceDataUris: string[];
   /** Optional: repeat or vary a result. Sent to Qwen on kie and to fal models. */
   seed?: number;
-  kieRefField?: "image_input" | "input_urls" | "image_urls";
+  kieRefField?: "image_input" | "input_urls" | "image_urls" | "images";
   /** Optional per-call poll/request timeout in milliseconds. */
   pollMs?: number;
   /** Background transparency mode (Nano Banana 3: auto | opaque | transparent). */
@@ -680,6 +680,7 @@ export async function kieGenerate(
 
   const qwen = effectiveModel.startsWith("qwen2-1");
   const wan = effectiveModel.startsWith("wan/");
+  const muse2 = effectiveModel === "muse/image-2-0";
   const nb3 = effectiveModel === "nano-banana-3" || effectiveModel.startsWith("nano-banana-3-");
   const nb3Upscale = effectiveModel === "nano-banana-3-upscale";
   const nb3Layers = effectiveModel === "nano-banana-3-layer-decomposition";
@@ -700,14 +701,31 @@ export async function kieGenerate(
   // reference photos it turns "Image 1 is a face reference" into reference-sheet collages. Send the prompt as written.
   if (qwen) input.enhance_prompt = false;
   if (qwen && job.seed !== undefined) input.seed = job.seed;
-  if (job.aspectRatio) {
-    input.aspect_ratio = qwen ? (job.aspectRatio === "4:5" ? "3:4" : job.aspectRatio) : wan ? wanAspect(job.aspectRatio) : job.aspectRatio;
+  const exactMuse2 = muse2 && job.exactSize ? /^(\d+)\s*[x×]\s*(\d+)$/i.exec(job.exactSize.trim()) : null;
+  if (exactMuse2) {
+    // On kie muse/image-2-0, image_size has highest priority; omit aspect_ratio and resolution.
+    input.image_size = `${exactMuse2[1]}x${exactMuse2[2]}`;
+  } else {
+    if (job.aspectRatio) {
+      input.aspect_ratio = qwen
+        ? job.aspectRatio === "4:5"
+          ? "3:4"
+          : job.aspectRatio
+        : wan
+          ? wanAspect(job.aspectRatio)
+          : job.aspectRatio;
+    }
+    if (job.resolution) {
+      if (muse2) {
+        input.resolution = job.resolution.toUpperCase() === "1K" ? "1K" : "2K";
+      } else {
+        input.resolution = (qwen || wan) && job.resolution === "4K" ? "2K" : job.resolution;
+      }
+    }
+    // kie rejects Wan's aspect_ratio without a resolution ("aspect_ratio requires resolution"). 2K is its documented default.
+    // On kie muse/image-2-0, 1K and 2K cost the same ($0.005); default to 2K when aspect_ratio is specified.
+    if ((wan || muse2) && input.aspect_ratio && !input.resolution) input.resolution = "2K";
   }
-  if (job.resolution) {
-    input.resolution = (qwen || wan) && job.resolution === "4K" ? "2K" : job.resolution;
-  }
-  // kie rejects Wan's aspect_ratio without a resolution ("aspect_ratio requires resolution"). 2K is its documented default.
-  if (wan && input.aspect_ratio && !input.resolution) input.resolution = "2K";
   if (nb3 && job.background && !nb3Upscale) {
     input.background = job.background;
   }

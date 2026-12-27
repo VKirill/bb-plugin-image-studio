@@ -37,7 +37,7 @@ Leave `refs` unset (`"auto"`, default) unless the user asks for specific slots (
 | Model | Max Images (Source + Refs) | Notes |
 | --- | --- | --- |
 | `nano-banana-3` | 14 (OpenLux / fal / kie) | Best overall fidelity for portraits, multi-person scenes, and edits |
-| `muse-image-2` | 10 (`fal` only) | Meta Muse Image 2: fast photorealism, crisp typography, up to 10 refs |
+| `muse-image-2` | 10 (`kie` / `fal`) | Meta Muse Image 2: fast photorealism, crisp typography, up to 10 refs |
 | `muse-image` | 10 | Strong layout control, fallback gateway |
 | `qwen-image-2.1` | 4 in auto (10 API max) | Default for **18+ adult** content; keeping `<= 4` refs prevents collage duplication |
 | `wan-2.7` | 9 (kie) / 4 (fal) | Allowed fallback for **18+ adult** content |

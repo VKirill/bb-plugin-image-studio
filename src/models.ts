@@ -86,7 +86,7 @@ export const FAL_ENDPOINTS: Partial<Record<ModelId, { generate: string; edit: st
 export type KieRoute = {
   generate: string;
   edit: string;
-  refField: "image_input" | "input_urls" | "image_urls";
+  refField: "image_input" | "input_urls" | "image_urls" | "images";
 };
 
 export const KIE_MODELS: Partial<Record<ModelId, KieRoute>> = {
@@ -94,6 +94,8 @@ export const KIE_MODELS: Partial<Record<ModelId, KieRoute>> = {
   "nano-banana-2": { generate: "nano-banana-2", edit: "nano-banana-2", refField: "image_input" },
   "nano-banana-2.1": { generate: "nano-banana-2-1", edit: "nano-banana-2-1", refField: "image_input" },
   "nano-banana-pro": { generate: "nano-banana-pro", edit: "nano-banana-pro", refField: "image_input" },
+  // kie lists Muse Image 2.0 (docs.kie.ai/market/muse/image-2-0): one model for create and edit, up to 10 `images`.
+  "muse-image-2": { generate: "muse/image-2-0", edit: "muse/image-2-0", refField: "images" },
   "gpt-image-2.5-flare": {
     generate: "gpt-image-2-5-flare-text-to-image",
     edit: "gpt-image-2-5-flare-image-to-image",

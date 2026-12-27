@@ -243,24 +243,40 @@ test("an unnamed size defaults to 2K for every model with a resolution field", (
     "gpt-image-2.5-flare",
     "qwen-image-2.1",
     "wan-2.7",
+    "muse-image-2",
   ] as const) {
     assert.equal(defaultResolution(model), "2K", model);
   }
-  for (const model of ["muse-image-2", "muse-image", "flux-2-pro", "seedream-5", "grok-imagine"] as const) {
+  for (const model of ["muse-image", "flux-2-pro", "seedream-5", "grok-imagine"] as const) {
     assert.equal(defaultResolution(model), undefined, model);
   }
 });
 
-test("muse-image-2 always selects fal in picker regardless of default or suggested gateway", () => {
-  for (const suggestedGateway of [undefined, "openlux", "kie", "fal"] as const) {
-    const choice = resolvePickerSelection({
-      enabled: enabledAll,
-      defaultGateway: "openlux",
-      last: null,
-      suggestedModel: "muse 2",
-      suggestedGateway,
-    });
-    assert.equal(choice.model, "muse-image-2");
-    assert.equal(choice.gateway, "fal");
-  }
+test("muse-image-2 picks kie by default and honors kie or fal in picker", () => {
+  const fromOpenlux = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    last: null,
+    suggestedModel: "muse 2",
+  });
+  assert.equal(fromOpenlux.model, "muse-image-2");
+  assert.equal(fromOpenlux.gateway, "kie");
+
+  const suggestedFal = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "openlux",
+    last: null,
+    suggestedModel: "muse 2",
+    suggestedGateway: "fal",
+  });
+  assert.equal(suggestedFal.model, "muse-image-2");
+  assert.equal(suggestedFal.gateway, "fal");
+
+  const defaultFal = resolvePickerSelection({
+    enabled: enabledAll,
+    defaultGateway: "fal",
+    last: null,
+    suggestedModel: "muse-image-2",
+  });
+  assert.equal(defaultFal.gateway, "fal");
 });

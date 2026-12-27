@@ -110,6 +110,7 @@ test("kie: nsfw_checker only where the schema lists it", async () => {
     "nano-banana-2",
     "nano-banana-2-1",
     "nano-banana-pro",
+    "muse/image-2-0",
     "gpt-image-2-5-flare-text-to-image",
   ]) {
     assert.equal(kieHasNsfwChecker(model), false, model);
@@ -209,4 +210,79 @@ test("Muse Image 2 on fal: payload fields, exactSize image_size, edit image_urls
   assert.equal(mergeSettings({}).museImage2, true);
   assert.equal(mergeSettings({ museImage2: false }).museImage2, false);
   assert.equal(enabledFromSettings(DEFAULT_SETTINGS)["muse-image-2"], true);
+});
+
+test("Muse Image 2 on kie: muse/image-2-0, images ref field, 2K clamp, exactSize image_size, no nsfw_checker", async () => {
+  async function captureKie(job: {
+    prompt: string;
+    aspectRatio?: string;
+    resolution?: string;
+    exactSize?: string;
+    seed?: number;
+    referenceDataUris: string[];
+    kieRefField?: "image_input" | "input_urls" | "image_urls" | "images";
+  }): Promise<{ model: string; input: Record<string, unknown> }> {
+    let body = "";
+    const fetchImpl: typeof fetch = async (url, init) => {
+      if (String(url).includes("file-base64-upload")) {
+        return new Response(JSON.stringify({ data: { downloadUrl: "https://cdn.kie.ai/ref-0.png" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      body = String(init?.body ?? "");
+      return new Response(JSON.stringify({ code: 400, msg: "stop" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    await assert.rejects(() =>
+      kieGenerate("k", "muse/image-2-0", job, fetchImpl, undefined, { retries: 0 }),
+    );
+    return JSON.parse(body) as { model: string; input: Record<string, unknown> };
+  }
+
+  const t2i = await captureKie({
+    prompt: "harbour poster",
+    aspectRatio: "16:9",
+    resolution: "4K",
+    seed: 7,
+    referenceDataUris: [],
+  });
+  assert.equal(t2i.model, "muse/image-2-0");
+  assert.equal(t2i.input.prompt, "harbour poster");
+  assert.equal(t2i.input.aspect_ratio, "16:9");
+  assert.equal(t2i.input.resolution, "2K");
+  assert.equal(t2i.input.output_format, "png");
+  assert.equal("nsfw_checker" in t2i.input, false);
+  assert.equal("n" in t2i.input, false);
+  assert.equal("seed" in t2i.input, false);
+
+  const defaultRes = await captureKie({
+    prompt: "square portrait",
+    aspectRatio: "1:1",
+    referenceDataUris: [],
+  });
+  assert.equal(defaultRes.input.resolution, "2K");
+
+  const res1k = await captureKie({
+    prompt: "fast draft",
+    aspectRatio: "4:3",
+    resolution: "1K",
+    referenceDataUris: [],
+  });
+  assert.equal(res1k.input.resolution, "1K");
+
+  const editExact = await captureKie({
+    prompt: "make it night",
+    aspectRatio: "16:9",
+    resolution: "2K",
+    exactSize: "1280x720",
+    referenceDataUris: ["data:image/png;base64,AAAA"],
+    kieRefField: "images",
+  });
+  assert.equal(editExact.input.image_size, "1280x720");
+  assert.equal("aspect_ratio" in editExact.input, false);
+  assert.equal("resolution" in editExact.input, false);
+  assert.deepEqual(editExact.input.images, ["https://cdn.kie.ai/ref-0.png"]);
 });

@@ -80,7 +80,7 @@ export function modelUsesResolution(model: ModelId): boolean {
 
 /** Size sent when the caller named none: 2K for every model that takes a resolution field, else the provider's own. */
 export function defaultResolution(model: ModelId): "2K" | undefined {
-  return modelUsesResolution(model) || model === "wan-2.7" ? "2K" : undefined;
+  return modelUsesResolution(model) || model === "wan-2.7" || model === "muse-image-2" ? "2K" : undefined;
 }
 
 export function gptImageSize(aspect?: string): "square_hd" | "portrait_4_3" | "portrait_16_9" | "landscape_4_3" | "landscape_16_9" {

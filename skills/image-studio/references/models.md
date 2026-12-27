@@ -7,7 +7,7 @@ Always check active gateways and enabled models with `bb image-studio models --j
 | Model ID | Primary Gateway | Fallback | Strengths & Role |
 | --- | --- | --- | --- |
 | `nano-banana-3` | **OpenLux** (`$0.0095` 1K) | `kie` (`$0.02`) → `fal` (`~$0.04`) | **Default workhorse:** portraits, edits, native RGBA transparency, layer decomposition, `SVG_LAYERING`, PBR maps (`0.999` IoU), UV repaint (`99.8%` coverage), 2D/2.5D sprites |
-| `muse-image-2` | **`fal` only** (`$0.01`) | — | Meta Muse Image 2: fast photorealism, crisp typography, multi-reference edits (up to 10 refs), custom `exactSize` up to 4.6 MP |
+| `muse-image-2` | **`kie`** (`$0.005`, 1K/2K) | `fal` (`$0.01`) | Meta Muse Image 2: fast photorealism, crisp typography, multi-reference edits (up to 10 refs, `@Image1…@Image10` on kie), custom `exactSize` up to 4.6 MP |
 | `muse-image` | **OpenLux** (`$0.00441`) | `fal` (`$0.01`, **never kie**) | Ultra-cheap flat illustrations, literal object/price-tag layouts, auto-fallback on OpenLux 5xx/timeout (88.2% uptime) |
 | `qwen-image-2.1` | **`kie` only** | `wan-2.7` | **Default for 18+ adult content** (`nsfw_checker: false`, `enhance_prompt: false`, max 4 refs in auto) |
 | `wan-2.7` | `kie` (9 refs) | `fal` (4 refs) | **Fallback for 18+ adult content**, multi-ref plain-sentence scenes |
@@ -30,7 +30,7 @@ Natural design brief, fixed clause order, zero tag soup. Full studio recipes (RG
 
 ### Muse Image 2 (`muse-image-2`) & Muse Image (`muse-image`) — Literal Scenes, Typography & Edits
 
-`muse-image-2` runs on **fal.ai only** (`meta/muse-image-2` & `meta/muse-image-2/edit`, up to 10 refs, custom `exactSize` up to 4.6 MP); `muse-image` defaults to OpenLux with fal.ai fallback. Both plan layout literally; unmentioned details stay fixed.
+`muse-image-2` routes via **kie.ai** (`muse/image-2-0`, `$0.005` at 1K/2K, up to 10 `images` referenced as `@Image1…@Image10`) and **fal.ai** (`meta/muse-image-2` & `meta/muse-image-2/edit`, `$0.01`, up to 10 refs, custom `exactSize` up to 4.6 MP); `muse-image` defaults to OpenLux with fal.ai fallback. Both plan layout literally; unmentioned details stay fixed.
 
 - **Create:** `Scene: [named objects & materials].` / `Light: [plain source].` / `Camera: [angle].` / optional `Text: "quoted" on [object].`
 - **Edit:** `Change: [single scoped instruction].` / `Keep: [everything else] unchanged.`

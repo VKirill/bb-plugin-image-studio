@@ -66,7 +66,7 @@ bb image-studio model --mode texture-uv --model prop.glb --prompt "…" --pbr
 bb image-studio models --json
 ```
 
-All provider calls share one concurrency queue (**Settings > Parallel generations**, default 8, range 1–10) with automatic retry/backoff on 429 and 5xx. **Nano Banana 3** and **Muse Image** default to **OpenLux** with automatic fallback (`kie` → `fal` for Nano Banana 3; `fal` only for Muse Image). **Muse Image 2** runs on `fal.ai` only. **Qwen Image 2.1** runs on `kie.ai` only. Exit code `75` means a plugin reload interrupted the run before saving: rerun the command once.
+All provider calls share one concurrency queue (**Settings > Parallel generations**, default 8, range 1–10) with automatic retry/backoff on 429 and 5xx. **Nano Banana 3** and **Muse Image** default to **OpenLux** with automatic fallback (`kie` → `fal` for Nano Banana 3; `fal` only for Muse Image). **Muse Image 2** runs on `kie.ai` (`muse/image-2-0`) and `fal.ai` (`meta/muse-image-2`). **Qwen Image 2.1** runs on `kie.ai` only. Exit code `75` means a plugin reload interrupted the run before saving: rerun the command once.
 
 ## Reference Selection
 

@@ -54,6 +54,7 @@ test("nextStep and itemSummary name the next step", () => {
 });
 
 test("priceFor known and unknown", () => {
+  assert.equal(priceFor("muse-image-2", "kie"), 0.005);
   assert.equal(priceFor("muse-image-2", "fal"), 0.01);
   assert.equal(priceFor("muse-image", "fal"), 0.01);
   assert.equal(priceFor("nano-banana-2.1", "kie", "1K"), 0.02);
